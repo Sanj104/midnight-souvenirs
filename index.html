@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Midnight Souvenirs</title><link rel="icon" href="icon.png">
+<style>html,body{margin:0;height:100%;background:#0b1636;overflow:hidden;touch-action:none;font-family:Georgia,serif;color:#fff2d0}canvas{display:block;outline:none}#s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:9vh;box-sizing:border-box;background:linear-gradient(#0b163600 45%,#0b1636e8),url(cover.jpg) center/cover;text-align:center}h1{margin:0;font-size:clamp(30px,6vw,68px);letter-spacing:.04em;color:#ffe7b0;text-shadow:0 3px 0 #3a1c4a,0 6px 24px #000}#b{width:min(420px,70vw);height:16px;border:3px solid #ffe7b0;border-radius:12px;overflow:hidden;background:#0b1636b0}#f{height:100%;width:0;background:#2f8f56}#m{font-size:19px;text-shadow:0 1px 6px #000;max-width:90vw}</style></head>
+<body><canvas id="canvas" tabindex="0"></canvas><div id="s"><h1>MIDNIGHT SOUVENIRS</h1><div id="b"><div id="f"></div></div><div id="m">Packing your bags...</div></div>
+<script src="index.js?v=84090af9e5"></script><script>
+const PARTS=["game.part00", "game.part01", "game.part02", "game.part03", "game.part04"],TOTAL=159760640,V="84090af9e5",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
+let loaded=0;
+async function part(n){for(let t=0;;t++){let got=0;try{const r=await fetch(n+"?v="+V);if(!r.ok)throw Error(r.status);const rd=r.body.getReader(),out=[];for(;;){const{done,value}=await rd.read();if(done)break;out.push(value);got+=value.length;loaded+=value.length;const p=Math.min(99,Math.floor(100*loaded/TOTAL));f.style.width=p+"%";m.textContent="Loading "+p+"%  (the first visit takes the longest)"}return new Blob(out)}catch(e){loaded-=got;if(t>=3)throw e;await new Promise(r=>setTimeout(r,1500))}}}
+(async()=>{try{
+ const miss=Engine.getMissingFeatures({threads:false});if(miss.length){m.textContent="This browser cannot run the game. Please try the newest Chrome or Edge.";return}
+ const got=[];for(const n of PARTS)got.push(await part(n));
+ const w=await part("index.wasm");
+ const pck=await new Blob(got).arrayBuffer();got.length=0;
+ const wasm=URL.createObjectURL(new Blob([w],{type:"application/wasm"}));
+ m.textContent="Opening the travel diary...";f.style.width="100%";
+ const e=new Engine(CFG);const real=window.fetch;window.fetch=(u,o)=>real(String(u).includes("index.wasm")||(u&&u.url&&u.url.includes("index.wasm"))?wasm:u,o);
+ await e.init("index");window.fetch=real;await e.preloadFile(pck,"index.pck");
+ await e.start({args:["--main-pack","index.pck"],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();
+ addEventListener("beforeunload",ev=>{ev.preventDefault();ev.returnValue=""});
+}catch(e){console.error(e);m.textContent="The game could not load. Check your internet and refresh the page. ("+e+")"}})();
+</script></body></html>
