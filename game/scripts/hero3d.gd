@@ -31,6 +31,155 @@ var blade: MeshInstance3D
 
 static var known := {}
 
+# ------------------------------------------------------------ real people: one skinned body on the same thirteen joints
+const JOINTS := ["hip", "torso", "head", "uarmF", "farmF", "uarmB", "farmB", "thighF", "shinF", "footF", "thighB", "shinB", "footB"]
+const LAMPS := "
+global uniform float night_g; global uniform sampler2D lamps_g : filter_nearest, repeat_disable;
+vec3 lampglow(vec3 w, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<14;i++){ vec4 p = texelFetch(lamps_g, ivec2(i,0), 0); vec4 c = texelFetch(lamps_g, ivec2(i,1), 0); if(c.a < .01) break; vec3 d = p.xyz - w; float l = length(d); float f = clamp(1. - l/p.w, 0., 1.); f *= f; s += c.rgb*c.a*f*(.3+.7*clamp(dot(n, d/max(l,.001))*.7+.3, 0., 1.)); } return s; }
+"
+const SKIN_LIGHT := "
+void light(){ float nl = dot(NORMAL, LIGHT); float k = smoothstep(-.02,.10,nl)*mix(ATTENUATION,1.,.10); vec3 shade = mix(vec3(.50,.44,.58), vec3(.98), k); DIFFUSE_LIGHT += shade*mix(max(ATTENUATION,.35),1.,.2)*LIGHT_COLOR*.3183*.92; }"
+const LINE := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; varying vec3 c; void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.0008, .0010, .007); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; } void fragment(){ ALBEDO = mix(vec3(.10,.045,.05), vec3(.012,.012,.03), night_g); }"
+static var body_shader: Shader
+static var eye_shader: Shader
+static var hair_shader: Shader
+static var extra_shader: Shader
+static var line_mat: ShaderMaterial
+static var family := {}
+var human := false
+var skel: Skeleton3D
+var skin_mesh: MeshInstance3D
+var mats := []
+var o := {}
+var L1 := 0.391
+var L2 := 0.489
+
+static func code(s: String) -> Shader:
+	var q := Shader.new()
+	q.code = s
+	return q
+
+var villain := false
+static var old_look := false
+static func is_human(n: String) -> bool:
+	if old_look: return false
+	return ResourceLoader.exists("res://world/hum/%s.glb" % n)
+
+## Everything one person is made of, read once and shared.
+static func person(n: String) -> Dictionary:
+	if family.has(n):
+		return family[n]
+	if not body_shader:
+		body_shader = code("shader_type spatial;\n" + LAMPS + "
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic; uniform float aura = 0.; varying vec3 w; varying float sk;
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; sk = COLOR.g; }
+void fragment(){ vec3 a = texture(tex, UV).rgb; ALBEDO = a*mix(1., COLOR.r, .5); ROUGHNESS = 1.; SPECULAR = 0.; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.72,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.35; EMISSION = a*lampglow(w,nw) + a*rim*mix(vec3(.16),vec3(.20,.34,.62),night_g)*smoothstep(-.3,.8,nw.y) + a*.10*night_g + rim*aura*vec3(.2,.9,1.3); }" + SKIN_LIGHT)
+		eye_shader = code("shader_type spatial;\n" + LAMPS + "
+uniform sampler2D tex : source_color, filter_linear_mipmap; varying vec3 w; varying vec3 c;
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.7)); }
+void fragment(){ vec4 t = texture(tex, UV); vec3 a = mix(t.rgb*1.05, t.rgb*c*2.6, t.a); ALBEDO = a; ROUGHNESS = .12; SPECULAR = .5; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; EMISSION = a*lampglow(w,nw)*.8 + a*.10; vec3 r = reflect(-VIEW, NORMAL); EMISSION += vec3(.75)*smoothstep(.93,.96,dot(normalize(r), normalize(vec3(-.35,.62,.7)))); }")
+		hair_shader = code("shader_type spatial;\nrender_mode cull_disabled;\n" + LAMPS + "
+varying vec3 w; varying vec3 c;
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.55)); }
+void fragment(){ if(!FRONT_FACING) NORMAL = -NORMAL; ALBEDO = c; ROUGHNESS = 1.; SPECULAR = 0.; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.74,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.3; EMISSION = c*lampglow(w,nw) + (c+.03)*rim*mix(vec3(.25),vec3(.25,.40,.70),night_g)*smoothstep(-.2,.7,nw.y) + c*.12*night_g; }" + SKIN_LIGHT)
+		extra_shader = hair_shader
+		if not line_mat:
+			line_mat = ShaderMaterial.new(); line_mat.shader = code(LINE)
+	var ms := []
+	for q in [[body_shader, "res://world/hum/%s.jpg" % n], [eye_shader, ""], [hair_shader, ""], [extra_shader, ""]]:
+		var m := ShaderMaterial.new()
+		m.shader = q[0]
+		if q[1] != "":
+			m.set_shader_parameter("tex", load(q[1]))
+		m.next_pass = line_mat
+		ms.append(m)
+	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/hum/%s.json" % n))
+	var joints := {}
+	for k in info.o:
+		joints[k] = Vector3(info.o[k][0], info.o[k][1], info.o[k][2])
+	family[n] = {"scene": load("res://world/hum/%s.glb" % n), "mats": ms, "o": joints, "top": info.top}
+	return family[n]
+
+func become(n: String) -> void:
+	human = true
+	var K := person(n)
+	o = K.o
+	mats = K.mats
+	L1 = o.thighF.y - o.shinF.y
+	L2 = o.shinF.y
+	var rig: Node3D = K.scene.instantiate()
+	add_child(rig)
+	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
+	skin_mesh = rig.find_children("*", "MeshInstance3D", true, false)[0]
+	for i in skin_mesh.mesh.get_surface_count():
+		var nm: String = skin_mesh.mesh.surface_get_material(i).resource_name
+		skin_mesh.set_surface_override_material(i, mats[["body", "eye", "hair", "extra"].find(nm)])
+		if nm == "eye":   # a villain: glowing eyes and its own hit flash
+			var em := StandardMaterial3D.new()
+			em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			em.cull_mode = BaseMaterial3D.CULL_DISABLED
+			em.albedo_color = Color(GLOW[n][0]) if GLOW.has(n) else Color.WHITE
+			skin_mesh.set_surface_override_material(i, em)
+			set_meta("eye", em)
+			villain = true
+	if villain:
+		mats = mats.duplicate()
+		mats[0] = mats[0].duplicate()
+		for i in skin_mesh.mesh.get_surface_count():
+			if skin_mesh.mesh.surface_get_material(i).resource_name == "body":
+				skin_mesh.set_surface_override_material(i, mats[0])
+	skin_mesh.extra_cull_margin = 1.0
+	for q in [["torso", "hip"], ["head", "torso"], ["uarmF", "hip"], ["farmF", "uarmF"], ["uarmB", "hip"], ["farmB", "uarmB"], ["thighF", "hip"], ["shinF", "thighF"], ["footF", "shinF"], ["thighB", "hip"], ["shinB", "thighB"], ["footB", "shinB"]]:
+		var d := Node3D.new()
+		(hip if q[1] == "hip" else parts[q[1]]).add_child(d)
+		d.position = o[q[0]] - o[q[1]]
+		parts[q[0]] = d
+	if not villain:
+		set_meta("eye", StandardMaterial3D.new())
+
+## Moves the joints, then hands them to the skin.
+func move_body(dt: float) -> void:
+	var a := func(i): return deg_to_rad(ang[i])
+	var P := parts
+	var br := sin(t * 1.7)
+	var lean: float = a.call(0) * 0.8 + br * 0.008
+	var sway := sin(phase) * clampf(speed / 3, 0, 1)
+	P.torso.rotation = Vector3(0, -sway * 0.13, -lean)
+	P.head.position = o.head - o.torso
+	P.head.rotation = Vector3(0.03 * sin(t * 0.6), sway * 0.11 + 0.10 * sin(t * 0.45) * float(speed < 0.3), -a.call(1) + lean * 0.35)
+	var low := 0.0
+	for s in ["F", "B"]:
+		var side := 1.0 if s == "F" else -1.0
+		var ai := 2 if s == "F" else 4
+		var li := 6 if s == "F" else 8
+		var sh: Vector3 = o["uarm" + s] - o.hip
+		P["uarm" + s].position = P.torso.basis * sh + Vector3(0, br * 0.003, 0)
+		P["uarm" + s].rotation = Vector3(-0.05 * side, -sway * 0.13, -lean + a.call(ai))
+		P["farm" + s].rotation.z = a.call(ai + 1)
+		P["thigh" + s].rotation.z = a.call(li)
+		P["shin" + s].rotation.z = -a.call(li + 1)
+		var g: float = P["thigh" + s].rotation.z + P["shin" + s].rotation.z
+		P["foot" + s].rotation.z = -g * (0.9 if grounded else 0.35) - (0.0 if grounded else 0.3)
+		low = maxf(low, L1 * cos(a.call(li)) + L2 * cos(g))
+	hip.position.y = lerpf(hip.position.y, low if grounded else (L1 + L2) * 0.95, 1 - exp(-26 * dt)) if dt > 0 else low
+	hip.rotation.z = -spin
+	if spin != 0:
+		hip.position.y = (L1 + L2) * 0.55 if absf(spin) < 1.35 or act_spin else 0.14
+	if seat > 0:
+		hip.position.y = seat
+	rotation.y = lerp_angle(rotation.y, heading, 1 - exp(-13 * dt)) if dt > 0 else heading
+	var sk := skel
+	sk.set_bone_pose_position(0, hip.position)
+	sk.set_bone_pose_rotation(0, hip.quaternion)
+	for i in range(1, 13):
+		var d: Node3D = P[JOINTS[i]]
+		sk.set_bone_pose_position(i, d.position)
+		sk.set_bone_pose_rotation(i, d.quaternion)
+	if cloth or villain:
+		mats[0].set_shader_parameter("aura", power if not villain else float(mat.get_shader_parameter("aura") if mat.get_shader_parameter("aura") != null else 0.0))
+
+var act_spin := false
+
 ## The sculpted parts of one character, read from disk only once.
 static func shapes(n: String) -> Dictionary:
 	if known.has(n):
@@ -56,6 +205,12 @@ func setup(n: String, m: ShaderMaterial, wear := false) -> void:
 	goal = ang.duplicate()
 	hip = Node3D.new()
 	add_child(hip)
+	if is_human(n):
+		become(n)
+		if wear:
+			make_blade()
+		apply(0)
+		return
 	var found := shapes(n)
 	for s in ["B", "F"]:
 		part("uarm" + s, found.uarm, hip)
@@ -92,21 +247,24 @@ func setup(n: String, m: ShaderMaterial, wear := false) -> void:
 		pendant.material_override = pm
 		pendant.position = Vector3(16.6, 41, 0) * U
 		parts["torso"].add_child(pendant)
-		blade = MeshInstance3D.new()
-		var bm := PrismMesh.new()
-		bm.size = Vector3(0.1, 0.92, 0.025)
-		blade.mesh = bm
-		var bt := StandardMaterial3D.new()
-		bt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bt.albedo_color = Color(0.7, 1.7, 2.2, 0.0)
-		bt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		bt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		blade.material_override = bt
-		blade.position = Vector3(2, -92, 0) * U
-		blade.rotation.z = PI
-		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parts["farmF"].add_child(blade)
+		make_blade()
 	apply(0)
+
+func make_blade() -> void:
+	blade = MeshInstance3D.new()
+	var bm := PrismMesh.new()
+	bm.size = Vector3(0.1, 0.92, 0.025)
+	blade.mesh = bm
+	var bt := StandardMaterial3D.new()
+	bt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bt.albedo_color = Color(0.7, 1.7, 2.2, 0.0)
+	bt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	blade.material_override = bt
+	blade.position = Vector3(2, -92, 0) * U
+	blade.rotation.z = PI
+	blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parts["farmF"].add_child(blade)
 
 ## Looks: eye colour and style, brow colour and mood, mouth.
 const LOOKS := {"kai": ["brown_m", "dark_bold", "calm"], "mira": ["brown_f", "dark_up", "grin"], "leo": ["blue_m", "fair_calm", "grin"], "zara": ["dark_f", "dark_up", "smile"], "yuki": ["dark_f", "dark_calm", "smile"], "finn": ["green_m", "red_bold", "smile"],
@@ -184,7 +342,9 @@ func hold(m: Mesh) -> void:
 		return
 	var i := MeshInstance3D.new()
 	i.mesh = m
-	i.position = Vector3(1.5, -36, 1) * U
+	i.position = Vector3(1.5, -36, 1) * U if not human else o.handF - o.farmF + Vector3(0.02, -0.045, 0)
+	if human:
+		i.scale = Vector3.ONE * 0.85
 	i.rotation = Vector3(0, 0, -1.9)
 	parts["farmF"].add_child(i)
 	parts["held"] = i
@@ -216,6 +376,9 @@ func apply(dt: float, rate := 14.0) -> void:
 	var k := 1 - exp(-rate * dt)
 	for i in 10:
 		ang[i] = lerpf(ang[i], goal[i], k)
+	if human:
+		move_body(dt)
+		return
 	var a := func(i): return deg_to_rad(ang[i])
 	var P := parts
 	var br := sin(t * 2.2)

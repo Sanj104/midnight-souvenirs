@@ -11,7 +11,7 @@ var dusk: Texture2D = load("res://art2d/menu_night.jpg")
 var doll: Node3D
 var helper: Node3D
 var box: VBoxContainer
-var help: PanelContainer
+var help: Control
 var sure := false
 var sound: Button
 
@@ -45,7 +45,7 @@ func _ready() -> void:
 	vp.add_child(s)
 	var c := Camera3D.new()
 	c.fov = 24
-	c.position = Vector3(0, 0.98, 4.9)
+	c.position = Vector3(0, 0.80, 4.35)
 	vp.add_child(c)
 	c.make_current()
 	helper = load("res://scripts/walk.gd").new()
@@ -102,37 +102,66 @@ func show_help() -> void:
 		help.queue_free()
 		help = null
 		return
-	help = PanelContainer.new()
-	help.add_theme_stylebox_override("panel", Hud.paper(24))
-	add_child(help)
-	help.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	help.grow_vertical = Control.GROW_DIRECTION_BOTH
-	help.offset_right = -36
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.08, 0.2, 0.55)
+	help = shade
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cc := CenterContainer.new()
+	shade.add_child(cc)
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", Hud.paper(26))
+	cc.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 7)
-	help.add_child(v)
+	v.add_theme_constant_override("separation", 14)
+	pc.add_child(v)
 	var ink := Color("3b2a1e")
-	for q in [["By day", Color("c2701a"), "Talk to people, read old stones and explore. They tell you where souvenirs and weapons hide. Collect coins and gems, grab glowing charms, and look for a bike to ride. Found 3 souvenirs? Go to bed."], ["By night", Color("5a3fb0"), "Finish 3 trials, then face the boss. One of your souvenirs breaks its armour. Your diary (Tab) remembers every clue."]]:
-		v.add_child(Hud.note(q[0], cinzel, 25, q[1], 700))
-		v.add_child(Hud.note(q[2], spectral, 20, ink, 700))
-	v.add_child(Hud.note("Keys", cinzel, 25, Color("2f7d46"), 700))
+	v.add_child(Hud.note("How to play", cinzel, 36, Color("b8472f"), 1040, true))
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 26)
+	v.add_child(two)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 9)
+	two.add_child(left)
+	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with E."], ["i_teddy", "Help people", "Do a small job, and they show you one hidden thing."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades. Look inside houses too."], ["i_nightlight", "Go to bed", "With 3 souvenirs you can sleep. Then the night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "Your souvenirs are magic now. The right one breaks its armour."]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 14)
+		left.add_child(h)
+		var im := TextureRect.new()
+		im.texture = Hud.icon(q[0])
+		im.custom_minimum_size = Vector2(62, 62)
+		im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(im)
+		var w := VBoxContainer.new()
+		w.add_theme_constant_override("separation", 0)
+		h.add_child(w)
+		w.add_child(Hud.note(q[1], cinzel, 20, Color("7a3a20"), 400))
+		w.add_child(Hud.note(q[2], spectral, 18, ink, 400))
 	var g := GridContainer.new()
 	g.columns = 4
-	g.add_theme_constant_override("h_separation", 12)
-	g.add_theme_constant_override("v_separation", 6)
-	v.add_child(g)
-	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Space", "Jump"], ["E", "Talk, take, use"], ["Tab", "Diary"], ["M", "Map"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C or Ctrl" if not OS.has_feature("web") else "C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"], ["V", "Call your bike"], ["Shift", "Run"]]:
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 7)
+	two.add_child(g)
+	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"]]:
 		var k := PanelContainer.new()
 		var sb := Hud.paper(4, Color("2b4f78"), Color("88b4dc"))
 		sb.set_border_width_all(2)
 		sb.set_corner_radius_all(9)
 		sb.shadow_size = 0
 		k.add_theme_stylebox_override("panel", sb)
-		k.add_child(Hud.note(q[0], cinzel, 16, Color.WHITE, 116, true))
+		k.add_child(Hud.note(q[0], cinzel, 15, Color.WHITE, 104, true))
+		k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		g.add_child(k)
-		g.add_child(Hud.note(q[1], spectral, 19, ink, 198))
-	v.add_child(Hud.note("On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 18, Color("7a5a3a"), 700))
+		var tl := Hud.note(q[1], spectral, 18, ink, 138)
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g.add_child(tl)
+	v.add_child(Hud.note("On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 17, Color("7a5a3a"), 1040, true))
+	var b := Hud.gold_button("Close", cinzel, 22, Color("2f8f56"))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func(): Game.play("click"); show_help())
+	v.add_child(b)
 
 func _exit_tree() -> void:
 	if helper:
@@ -140,7 +169,6 @@ func _exit_tree() -> void:
 
 func _process(dt: float) -> void:
 	t += dt
-	doll.visible = help == null
 	doll.pose("win" if fmod(t, 9) > 7.4 else "idle")
 	doll.apply(dt)
 	queue_redraw()

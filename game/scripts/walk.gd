@@ -8,8 +8,8 @@ const SEA := -1.9
 const NAMES := [[-6, "Hotel Tide"], [10.3, "The Balcony"], [18, "Garden Path"], [34.6, "The Blue Shell Cafe"], [47.6, "Lantern Street"], [72, "Coral Beach"], [91, "The Long Bridge"], [122, "The Old Lighthouse"]]
 # time: sky top, horizon, sun colour, sun power, ambient, ambient power, fog, cloud light, cloud shade
 const DAY := [
-	[0.00, "1c63c4", "8fd3f7", "fff4e2", 1.30, "a9c8f2", 0.56, "a8daf5", "ffffff", "86b2e6"],
-	[0.30, "2f6fc0", "ffe2ae", "ffd99a", 1.28, "b7c0ea", 0.58, "ffdcae", "fff3d6", "9aa6d8"],
+	[0.00, "2a62ab", "a9cbe0", "fff1dc", 1.30, "a4bcdc", 0.62, "b4cbd8", "ffffff", "93a9c4"],
+	[0.30, "3a69a8", "ecd2ac", "ffd49a", 1.28, "aeb4cc", 0.60, "e2cdae", "fff1d8", "9d9fb4"],
 	[0.52, "4a4fa6", "ff9a63", "ff9e5e", 1.05, "a58ccb", 0.56, "f7a27e", "ffc79a", "8b6bb0"],
 	[0.68, "27306f", "c46a8f", "b98ad6", 0.46, "6a6fc0", 0.55, "7a5c9a", "b98bb8", "4d4a86"],
 	[0.84, "0d1a4a", "2b4a97", "8fb0ff", 0.50, "4c62b8", 0.52, "27407f", "6f8fd0", "24346e"],
@@ -85,9 +85,7 @@ vec3 lampglow(vec3 w, vec3 n){
 "
 const LIGHT := "
 void light(){
-	float nl = dot(NORMAL, LIGHT);
-	float band = smoothstep(-.02, .16, nl)*.82 + smoothstep(.35,.75,nl)*.18;
-	DIFFUSE_LIGHT += band * smoothstep(.15,.6,ATTENUATION) * LIGHT_COLOR * .3183 * 1.0;
+	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.) * ATTENUATION * LIGHT_COLOR * .3183;
 }
 "
 
@@ -158,7 +156,9 @@ func make_light() -> void:
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 2.2
+	env.tonemap_exposure = 1.12
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.04
@@ -194,11 +194,12 @@ void sky(){
 	sun.shadow_bias = 0.04
 	add_child(sun)
 	paint_shader = shader("shader_type spatial;\nrender_mode specular_disabled;\n" + COMMON + "
-uniform sampler2D tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D ao : repeat_disable, filter_linear_mipmap; uniform vec3 tint : source_color = vec3(1.); uniform float useao = 0.; uniform float wet = 0.; uniform float lit = 0.; uniform float low = 0.; varying vec3 w;
+uniform sampler2D tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D ao : repeat_disable, filter_linear_mipmap; uniform vec3 tint : source_color = vec3(1.); uniform float useao = 0.; uniform float wet = 0.; uniform float lit = 0.; uniform float low = 0.; uniform float bumpy = .016; varying vec3 w;
 void vertex(){ VERTEX.y = mix(VERTEX.y, -1.9+(VERTEX.y+1.9)*.24, low); w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
 void fragment(){
 	vec3 a = texture(tex, UV).rgb * tint; float o = mix(1., texture(ao, UV2).r, useao); a *= mix(vec3(.50,.52,.68), vec3(1.), smoothstep(.12,.95,o));
-	vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; ALBEDO = a; ROUGHNESS = 1.;
+	vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; AO = (.62+.38*(nw.y*.5+.5))*mix(.6,1.,o); ALBEDO = a; ROUGHNESS = 1.;
+	float lumi = dot(a, vec3(.3,.5,.2)); float near = 1.-smoothstep(9., 34., -VERTEX.z); if(near > 0.){ vec3 px = dFdx(VERTEX), py = dFdy(VERTEX); float hx = dFdx(lumi), hy = dFdy(lumi); vec3 r1 = cross(py, NORMAL), r2 = cross(NORMAL, px); float det = dot(px, r1); vec3 gg = sign(det)*(hx*r1 + hy*r2); NORMAL = normalize(abs(det)*NORMAL - clamp(bumpy,0.,.1)*near*gg); }
 	vec3 L = lampglow(w, nw); EMISSION = a*L + a*lit;
 	if(wet>0. && nw.y>.7){ vec3 r = lampglow(w+vec3(0.,.0,-1.1), vec3(0.,1.,0.)); EMISSION += r*wet*.16*smoothstep(.45,.75,fract(sin(dot(floor(w.xz*3.),vec2(12.9,78.2)))*43758.5)*.4+a.r*.8); }
 }" + LIGHT)
@@ -212,7 +213,7 @@ func make_shaders_only() -> void:
 	people_shader = shader("shader_type spatial;\nrender_mode specular_disabled, cull_disabled;\n" + COMMON + "
 uniform float aura = 0.; varying vec3 w;
 void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
-void fragment(){ vec3 a = pow(COLOR.rgb, vec3(1.0)); ALBEDO = a; ROUGHNESS=1.; vec3 nw=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.); EMISSION = a*lampglow(w,nw)*1.05 + rim*(mix(vec3(.10,.10,.08),vec3(.16,.30,.62),night) + aura*vec3(.2,.9,1.3))*smoothstep(-.4,.7,nw.y+.3) + a*(.06+.22*night); }" + LIGHT)
+void fragment(){ vec3 a = pow(COLOR.rgb, vec3(1.45)); ALBEDO = a; ROUGHNESS=1.; vec3 nw=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.72,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.4; EMISSION = a*lampglow(w,nw)*1.05 + rim*(mix(vec3(.10,.10,.08),vec3(.16,.30,.62),night) + aura*vec3(.2,.9,1.3))*smoothstep(-.4,.7,nw.y+.3) + a*(.06+.22*night); }" + Hero3.SKIN_LIGHT)
 	outline = ShaderMaterial.new()
 	outline.shader = shader("shader_type spatial;\nrender_mode unshaded, cull_front, shadows_disabled;\nvoid vertex(){ VERTEX += NORMAL*.0052; }\nvoid fragment(){ ALBEDO = COLOR.rgb*.16+vec3(.012,.01,.03); }")
 
@@ -394,8 +395,8 @@ func leaf_shader(t2: Texture2D, front := false) -> ShaderMaterial:
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform float px=0.; uniform float py=0.; uniform float push=0.; uniform float front=0.; uniform vec3 tone=vec3(1.); varying vec3 w; varying float sh;
 void vertex(){ vec3 q=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; float k=COLOR.g; VERTEX.x+=(sin(TIME*1.5+q.x*.8+q.y)*.05+sin(TIME*3.1+q.x*2.3+q.z)*.02)*k; VERTEX.y+=sin(TIME*1.9+q.x*1.3)*.022*k; float d=length(vec2(q.x-px,q.y-py-.8)); VERTEX.x+=sign(q.x-px)*exp(-d*d*2.2)*push*.16*step(-1.7,q.z); w=q; sh=COLOR.r; }
 void fragment(){ vec4 c=texture(tex,UV); if(c.a<.45) discard; if(front>.5){ float f=smoothstep(1.1,2.6,abs(w.x-px)); if(f<fract(52.98*fract(dot(floor(FRAGCOORD.xy),vec2(.0671,.00584))))) discard; }
-	if(!FRONT_FACING) NORMAL=-NORMAL; vec3 a=c.rgb*mix(.55,1.12,sh)*mix(1.,.62,front)*tone; ALBEDO=a; ROUGHNESS=1.; EMISSION=a*lampglow(w,normalize(vec3(0.,.5,1.)))*.8+a*vec3(.02,.35,.42)*midnight*.6; }
-void light(){ float nl=dot(NORMAL,LIGHT); DIFFUSE_LIGHT+=(smoothstep(-.25,.45,nl)*.85+.15)*mix(.45,1.,smoothstep(.1,.6,ATTENUATION))*LIGHT_COLOR*.3183; }")
+	if(!FRONT_FACING) NORMAL=-NORMAL; vec3 a=c.rgb*mix(.42,1.15,sh)*mix(1.,.62,front)*tone; ALBEDO=a; ROUGHNESS=1.; EMISSION=a*lampglow(w,normalize(vec3(0.,.5,1.)))*.8+a*vec3(.02,.35,.42)*midnight*.6; }
+void light(){ float nl=dot(NORMAL,LIGHT); DIFFUSE_LIGHT+=(max(nl,0.)*.75+.25*smoothstep(-.8,.6,nl))*mix(.18,1.,ATTENUATION)*LIGHT_COLOR*.3183; }")
 	m.set_shader_parameter("tex", t2)
 	m.set_shader_parameter("front", float(front))
 	keep(m)
@@ -579,7 +580,9 @@ func curve(p: Array) -> Curve:
 func person_mat() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = people_shader
-	m.next_pass = outline
+	if not Hero3.line_mat:
+		Hero3.line_mat = ShaderMaterial.new(); Hero3.line_mat.shader = Hero3.code(Hero3.LINE)
+	m.next_pass = Hero3.line_mat
 	return keep(m)
 
 func make_people() -> void:
@@ -661,7 +664,8 @@ func paint_time() -> void:
 	sky.set_shader_parameter("suny", lerpf(0.34, -0.06, smoothstep(0.2, 0.66, tod)))
 	sky.set_shader_parameter("moony", lerpf(-0.14, 0.235, smoothstep(0.64, 0.98, tod)))
 	sun.light_color = c.call(3)
-	sun.light_energy = lerpf(a[4], b[4], k) * lerpf(0.66, 1.0, smoothstep(0.55, 0.75, tod))
+	RenderingServer.global_shader_parameter_set("night_g", night)
+	sun.light_energy = 1.5 * lerpf(a[4], b[4], k) * lerpf(0.66, 1.0, smoothstep(0.55, 0.75, tod))
 	sun.rotation_degrees = Vector3(lerpf(-46, -19, smoothstep(0.05, 0.6, tod)) if tod < 0.68 else lerpf(-19, -44, smoothstep(0.68, 0.95, tod)), lerpf(38, 52, smoothstep(0, 0.6, tod)) if tod < 0.68 else lerpf(52, -30, smoothstep(0.68, 0.9, tod)), 0)
 	env.ambient_light_color = c.call(5)
 	env.ambient_light_energy = lerpf(a[6], b[6], k)

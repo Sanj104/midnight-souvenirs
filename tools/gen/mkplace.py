@@ -38,6 +38,7 @@ var war: AudioStreamPlayer
 
 '''
 # speed
+# real
 def rr(a,b):
     global keep
     assert a in keep,a[:60]; keep=keep.replace(a,b)
@@ -53,6 +54,10 @@ rr('		if swim:\n			hero.phase += dt * 5','		if not riding.is_empty():\n			ride_p
 rr('	hits_taken += 1\n','	hits_taken += 1\n	get_off()\n')
 rr('+ (3.4 if boss_on else 0.0)','+ (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)')
 h2=h2.replace('const HERO_SPEED := 5.4','const HERO_SPEED := 6.4').replace('const SPRINT := 8.6','const SPRINT := 10.4')
+rr('var eye := pos + Vector3(0, 1.52, 0) + right * 0.42','var eye := pos + Vector3(0, 1.22 if hero.human else 1.52, 0) + right * 0.34')
+rr('var dist := cam_dist +','var dist := cam_dist * (0.62 if room == "house" else 1.0) +')
+rr('	cam_at = want if snap','	if room == "house":\n		want.y = minf(want.y, home_at.y + 2.75)\n	cam_at = want if snap')
+sc2=0
 a=keep.index('func feed_lamps()'); b=keep.index('\n# ---',a) if '\n# ---' in keep[a:a+2500] else keep.index('func ',a+10)
 keep=keep[:a]+'''func feed_lamps() -> void:
 	var best := []
@@ -78,6 +83,8 @@ keep=keep[:a]+'''func feed_lamps() -> void:
 
 '''+keep[b:]
 new=new.replace("vec4 k=texelFetch(lamps,ivec2(i,1),0);","vec4 k=texelFetch(lamps,ivec2(i,1),0); if(k.a<.01) break;")
+h2=h2.replace('var cam_dist := 5.2','var cam_dist := 4.3')
+for a_,b_ in (('(smoothstep(.6,1.,night)*.45+midnight*.8)','(smoothstep(.6,1.,night)*.10+midnight*.16)'),('smoothstep(.55,1.,night)*.55','smoothstep(.55,1.,night)*.16')): new=new.replace(a_,b_)
 open('/home/claude/MidnightSouvenirs/scripts/place.gd','w').write(h2+keep+new)
 
 # fixed types

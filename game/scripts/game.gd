@@ -8,6 +8,7 @@ var music: AudioStreamPlayer
 var fade: ColorRect
 
 func _ready() -> void:
+	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
 	reset()

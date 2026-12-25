@@ -293,7 +293,7 @@ func show_heroes() -> void:
 	stage.add_child(s)
 	var c := Camera3D.new()
 	c.fov = 25
-	c.position = Vector3(0, 0.95, 4.2)
+	c.position = Vector3(0, 0.78, 3.75)
 	stage.add_child(c)
 	c.make_current()
 	set_doll()

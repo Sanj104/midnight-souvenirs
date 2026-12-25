@@ -46,6 +46,7 @@ var asking := false
 var snacks := 0
 var gifts := []               # charms at work: [kind, seconds left, full time, colour]
 var can_ride := false
+var todo := []                # the little list: [picture, words, done]
 var pop := 0.0
 var coin_t: Texture2D
 var gem_t: Texture2D
@@ -186,13 +187,14 @@ func pads() -> Dictionary:
 	d["map"] = [Vector2(s.x - 110, 210), 26, "Map"]
 	d["esc"] = [Vector2(44, 170), 26, "Menu"]
 	d["diary"] = [Vector2(110, 170), 28, "Diary"]
+	d["help"] = [Vector2(176, 170), 26, "Help"]
 	if can_ride:
 		d["ride"] = [Vector2(s.x - 190, s.y - 215), 34, "Ride"]
 	if show_play > 0.5:
 		d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Snack"]
 		d["swap"] = [Vector2(s.x - 380, s.y - 60), 30, "Swap"]
 	if show_play < 0.5:
-		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"]}
+		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "help": d["help"]}
 		if can_ride:
 			e["ride"] = d["ride"]
 		return e
@@ -263,6 +265,8 @@ func on_draw() -> void:
 		paint.draw_multiline_string(spectral, Vector2(80, y + 30 + spectral.get_ascent(25)), banner.small, HORIZONTAL_ALIGNMENT_CENTER, st, 25, -1, Color(0.86, 0.91, 1.0, al))
 	if bars < 0.1:
 		charms(s)
+		if not big_map and not asking:
+			todo_card(s)
 	purse(s)
 	if touch and bars < 0.1 and not asking:
 		var o := stick_from if stick_id >= 0 else Vector2(130, s.y - 125)
@@ -279,6 +283,32 @@ func on_draw() -> void:
 			paint.draw_string(spectral, p[k][0] + Vector2(-50, 7), p[k][2], HORIZONTAL_ALIGNMENT_CENTER, 100, 19, Color("fff2d0"))
 	if flash > 0:
 		paint.draw_rect(Rect2(Vector2.ZERO, s), Color(0.85, 0.94, 1, flash * 0.75))
+
+func todo_card(s: Vector2) -> void:
+	if todo.is_empty() or s.y < 480:
+		return
+	var h := 34.0
+	var w := 236.0
+	var o := Vector2(22, 66 if show_play < 0.5 else 164)
+	if touch:
+		o.y += 130
+	card(Rect2(o, Vector2(w, 34 + h * todo.size())), Color("fff5dc", 0.90), Color("d59a3e"), 16, 3)
+	card(Rect2(o + Vector2(10, -13), Vector2(108, 28)), Color("b8472f"), Color("ffe3a6"), 13, 2)
+	paint.draw_string(cinzel, o + Vector2(10, 7), "To do", HORIZONTAL_ALIGNMENT_CENTER, 108, 16, Color.WHITE)
+	if not touch:
+		paint.draw_string(spectral, o + Vector2(w - 86, 16), "H = help", HORIZONTAL_ALIGNMENT_RIGHT, 74, 14, Color("8a6a48"))
+	var y := o.y + 24
+	for q in todo:
+		if q[0]:
+			paint.draw_texture_rect(q[0], Rect2(o.x + 10, y, 30, 30), false, Color.WHITE if q[2] else Color(1, 1, 1, 0.92))
+		var fs := fit(spectral, q[1], 17, w - 82)
+		paint.draw_string(spectral, Vector2(o.x + 46, y + 21), q[1], HORIZONTAL_ALIGNMENT_LEFT, w - 80, fs, Color("2f7d46") if q[2] else INK)
+		var c := Vector2(o.x + w - 20, y + 15)
+		paint.draw_circle(c, 9, Color("2f9a56") if q[2] else Color(1, 1, 1, 0.8), true, -1, true)
+		paint.draw_arc(c, 9, 0, TAU, 24, Color("a87a3c"), 1.5, true)
+		if q[2]:
+			paint.draw_polyline(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), Color.WHITE, 2.5, true)
+		y += h
 
 ## Each charm shows a dial that empties, with the seconds left inside.
 func charms(s: Vector2) -> void:
@@ -447,12 +477,12 @@ func choose(q: String, opts: Array, who := "") -> int:
 	return n
 
 ## The travel diary: what you were told, in words. No arrows, no distances.
-func diary(head: String, rows: Array) -> void:
+func diary(head: String, rows: Array, close := "Close the diary") -> void:
 	var v := sheet("", 860)
 	v.add_child(note(head, cinzel, 34, Color("b8472f"), 860, true))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(860, minf(paint.size.y - 260, 96.0 * rows.size() + 10))
+	sc.custom_minimum_size = Vector2(860, minf(paint.size.y - 212, 96.0 * rows.size() + 10))
 	v.add_child(sc)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -460,7 +490,7 @@ func diary(head: String, rows: Array) -> void:
 	sc.add_child(list)
 	for q in rows:
 		var pc := PanelContainer.new()
-		var sb := paper(10, Color("ffe9b8") if q.done else (Color("e3f3f7") if q.known else Color("efe6d2")), Color("e0b45c") if q.done else (Color("6fb3c8") if q.known else Color("cbbfa4")))
+		var sb := paper(7, Color("ffe9b8") if q.done else (Color("e3f3f7") if q.known else Color("efe6d2")), Color("e0b45c") if q.done else (Color("6fb3c8") if q.known else Color("cbbfa4")))
 		sb.set_border_width_all(2)
 		sb.set_corner_radius_all(14)
 		sb.shadow_size = 0
@@ -469,6 +499,31 @@ func diary(head: String, rows: Array) -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 14)
 		pc.add_child(h)
+		if q.has("pics"):
+			var g := HBoxContainer.new()
+			g.custom_minimum_size.x = 176
+			g.alignment = BoxContainer.ALIGNMENT_CENTER
+			g.add_theme_constant_override("separation", 4)
+			h.add_child(g)
+			for p in q.pics:
+				var pt := TextureRect.new()
+				pt.texture = p[0]
+				pt.custom_minimum_size = Vector2(54, 54) if q.pics.size() > 1 else Vector2(66, 66)
+				pt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				pt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				g.add_child(pt)
+				if p[1]:
+					pt.draw.connect(func():
+						var c := Vector2(pt.size.x - 9, pt.size.y - 9)
+						pt.draw_circle(c, 10, Color("2f9a56"), true, -1, true)
+						pt.draw_polyline(PackedVector2Array([c + Vector2(-5, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), Color.WHITE, 3, true))
+			var w3 := VBoxContainer.new()
+			w3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			w3.add_theme_constant_override("separation", 0)
+			h.add_child(w3)
+			w3.add_child(note(q.head, cinzel, 21, Color("2f7d46") if q.done else Color("7a3a20"), 600))
+			w3.add_child(note(q.text, spectral, 19, INK, 600))
+			continue
 		var im := TextureRect.new()
 		im.texture = q.pic
 		im.custom_minimum_size = Vector2(62, 62)
@@ -483,7 +538,7 @@ func diary(head: String, rows: Array) -> void:
 		h.add_child(w)
 		w.add_child(note(q.head, cinzel, 21, Color("2f7d46") if q.done else Color("7a3a20"), 720))
 		w.add_child(note(q.text, spectral, 20, INK, 720))
-	var b := gold_button("Close the diary", cinzel, 21, HUES[2])
+	var b := gold_button(close, cinzel, 21, HUES[2])
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func(): Game.play("click"); chosen.emit(0))
 	v.add_child(b)
