@@ -858,6 +858,86 @@ var charms := []               # [node, kind, spot, wait]
 var charm_mat: ShaderMaterial
 var lead_on := {}
 
+## Every kind of surface needs its own small program on the graphics card, and making one takes time. Here a tiny
+## sample of each kind is shown behind the loading picture, a few at a time, so that nothing halts later on.
+func warm(from: float, to: float) -> void:
+	var kinds := {}
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		var lots := g is MultiMeshInstance3D
+		var mesh: Mesh = null
+		if lots and g.multimesh:
+			mesh = g.multimesh.mesh
+		elif g is MeshInstance3D:
+			mesh = g.mesh
+		var mats := [g.material_override, g.material_overlay]
+		if mesh and not g.material_override:
+			for i in mesh.get_surface_count():
+				mats.append(mesh.surface_get_material(i))
+				if g is MeshInstance3D and i < g.get_surface_override_material_count():
+					mats.append(g.get_surface_override_material(i))
+		for q in mats:
+			while q:
+				var kind: Array = [lots, g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF]
+				if q is ShaderMaterial:
+					kind.append(q.shader)
+				elif q is BaseMaterial3D:
+					kind.append_array([q.transparency, q.shading_mode, q.cull_mode, q.blend_mode, q.billboard_mode, q.emission_enabled, q.vertex_color_use_as_albedo, q.no_depth_test, q.albedo_texture != null, q.depth_draw_mode, q.disable_fog, q.disable_receive_shadows])
+				if not kinds.has(kind):
+					kinds[kind] = q
+				q = q.next_pass
+	for w in walls:
+		if w[3]:
+			kinds[[true, false, w[3].shader]] = w[3]
+	var hidden := []
+	for c in get_children():
+		if c is Node3D and c.visible and not (c is Light3D or c is Camera3D):
+			c.visible = false
+			hidden.append(c)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 0.05
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = box
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	var stage := Node3D.new()
+	add_child(stage)
+	stage.global_position = cam.global_position - cam.global_basis.z * 3.0
+	var keys_ := kinds.keys()
+	var i := 0
+	var bite := 2
+	while i < keys_.size():
+		var t0 := Time.get_ticks_msec()
+		for k in bite:
+			if i < keys_.size():
+				var one: GeometryInstance3D
+				if keys_[i][0]:
+					one = MultiMeshInstance3D.new()
+					one.multimesh = mm
+				else:
+					one = MeshInstance3D.new()
+					one.mesh = box
+				one.material_override = kinds[keys_[i]]
+				one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if keys_[i][1] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				one.extra_cull_margin = 500.0
+				stage.add_child(one)
+				i += 1
+		Game.progress(lerpf(from, to, float(i) / keys_.size()))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var took := (Time.get_ticks_msec() - t0) / 2
+		if OS.has_environment("SOUVENIR_CLOCK") and took > 120:
+			print("    slow bite ", took, " ms: ", range(maxi(0, i - bite), i).map(func(z): return [keys_[z][0], kinds[keys_[z]].shader.code.length() if kinds[keys_[z]] is ShaderMaterial else "plain"]))
+		bite = clampi(bite * 2 if took < 25 else (bite / 2 if took > 60 else bite), 1, 12)
+		for c in stage.get_children():
+			c.queue_free()
+	stage.queue_free()
+	for c in hidden:
+		c.visible = true
+	clocked("  %d kinds" % keys_.size())
+
 signal ready_to_show
 var all_built := false
 ## Building a place takes a moment. It happens in steps, so the loading picture keeps moving.
@@ -950,7 +1030,7 @@ func _ready() -> void:
 	guide = Guide.new()
 	add_child(guide)
 	guide.setup(self)
-	await step_done("hud", 0.95)
+	clocked("hud")          # no picture may be drawn between here and warm()
 	make_doors()
 	place_rides()
 	place_charms()
@@ -959,7 +1039,9 @@ func _ready() -> void:
 	paint_time()
 	if DisplayServer.get_name() != "headless" and not hud.touch:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	await step_done("rest", 0.97)
+	clocked("rest")
+	await warm(0.95, 0.99)
+	clocked("warm")
 	set_process(true)
 	for i in 3:                # the first pictures are drawn behind the curtain: that is when the graphics card gets ready
 		await get_tree().process_frame
@@ -1089,6 +1171,18 @@ func restore() -> void:
 			foes[int(i)].dead = true
 			foes[int(i)].t = 9.0
 	orbit(1.0, true)
+
+func go_back() -> void:
+	if not all_built or leaving:
+		return
+	if hud.big_map:
+		show_map(false)
+	elif (pausing or diary_on) and hud.asking:
+		hud.chosen.emit(0)
+	elif guide.asking:
+		hud.chosen.emit(-1)
+	elif not hud.asking:
+		pause()
 
 func _notification(what: int) -> void:
 	if all_built and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
@@ -1326,7 +1420,10 @@ func charm_logic(dt: float) -> void:
 func set_quality() -> void:
 	level = int(Game.data.pic) if int(Game.data.pic) >= 0 else int(Game.data.pic_auto)
 	var vp := get_viewport()
-	vp.scaling_3d_scale = [1.0, 0.85, 0.7, 0.55][level]
+	var top_ := 1.0          # phones have very fine screens: more dots than eyes can see and the graphics chip can paint
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		top_ = clampf(900.0 / maxf(1.0, minf(get_window().size.x, get_window().size.y)), 0.5, 1.0)
+	vp.scaling_3d_scale = [1.0, 0.85, 0.7, 0.55][level] * top_
 	vp.msaa_3d = Viewport.MSAA_2X if level < 2 else Viewport.MSAA_DISABLED
 	sun.shadow_enabled = level < 3
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level == 0 else DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -4684,6 +4781,9 @@ func _process(raw: float) -> void:
 	if todo_t < 0:
 		todo_t = 1.0
 		list_todo()
+	if esc and guide.asking:
+		hud.chosen.emit(-1)
+		return
 	if esc and pausing and hud.asking:
 		hud.chosen.emit(0)
 		return

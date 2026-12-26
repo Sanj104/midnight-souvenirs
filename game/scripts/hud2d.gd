@@ -613,6 +613,11 @@ func take(k: String) -> bool:
 	return tapped.erase(k)
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and touch and not OS.has_feature("mobile"):      # a laptop with a touch screen: keys take over again
+		touch = false
+		Game.fingers = false
+		held.clear()
+		stick = Vector2.ZERO
 	if e is InputEventScreenTouch:
 		touch = true
 		if e.pressed and big_map and e.position.distance_to(pads().map[0]) > 60:

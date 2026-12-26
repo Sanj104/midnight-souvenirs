@@ -41,7 +41,7 @@ func setup(place) -> void:
 	mm.visible_instance_count = 0
 	trail.multimesh = mm
 	var m := ShaderMaterial.new()
-	m.shader = g.shader("shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, blend_mix, depth_draw_never;\nvarying float k;\nvoid vertex(){ k = INSTANCE_CUSTOM.x; VERTEX.y += .06+.05*sin(TIME*3.-k*.7); }\nvoid fragment(){ float w = pow(.5+.5*sin(TIME*4.-k*.62),3.); ALBEDO = mix(vec3(1.,.70,.14), vec3(1.5,1.3,.75), w); ALPHA = (.55+.45*w)*smoothstep(0.,2.,k)*(1.-smoothstep(20.,29.,k)); }")
+	m.shader = g.shader("shader_type spatial;\nrender_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, blend_mix, depth_draw_never;\nvarying float k;\nvoid vertex(){ k = INSTANCE_CUSTOM.x; VERTEX.y += .06+.05*sin(TIME*3.-k*.7); }\nvoid fragment(){ float w = pow(.5+.5*sin(TIME*4.-k*.62),3.); ALBEDO = mix(vec3(1.,.70,.14), vec3(1.5,1.3,.75), w); ALPHA = (.8+.2*w)*smoothstep(0.,2.,k)*(1.-smoothstep(20.,29.,k)); }")
 	trail.material_override = m
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	trail.custom_aabb = AABB(Vector3(-600, -60, -600), Vector3(1200, 300, 1200))
@@ -104,6 +104,7 @@ func next() -> Dictionary:
 	return nearest(g.open_guides().filter(func(q): return q.f.slot < 3).map(func(q): return {"name": "the old carved stone" if q.g.type == "stone" else q.g.who, "p": q.p, "near": 3.5}))
 
 ## The menu behind the compass button.
+var asking := false          # the "Where to?" sheet is open
 func open() -> void:
 	if g.room != "" or g.boss_on:
 		g.hud.say("The way out is the door you came in by." if g.room != "" else "No time to get lost now!", 2.6)
@@ -126,7 +127,9 @@ func open() -> void:
 	acts.append(func(): g.show_map(true))
 	opts.append("I am not lost")
 	acts.append(func(): pass)
+	asking = true
 	var a: int = await g.hud.choose("A trail of light can lead you anywhere. On the map you can also pick a place yourself.", opts, "Where to?")
+	asking = false
 	if a >= 0 and a < acts.size():
 		acts[a].call()
 
@@ -234,7 +237,7 @@ func draw_trail(here: Vector2) -> void:
 		var n: Vector3 = g.slope(a.x, a.y)
 		var f := Vector3(dir.x, 0, dir.y)
 		f = (f - n * f.dot(n)).normalized()
-		mm.set_instance_transform(k, Transform3D(Basis(n.cross(f), n, f), Vector3(a.x, maxf(y, -0.9) + 0.09, a.y)))
+		mm.set_instance_transform(k, Transform3D(Basis(n.cross(f), n, f).scaled_local(Vector3(1.35, 1.0, 1.35)), Vector3(a.x, maxf(y, -0.9) + 0.42, a.y)))
 		mm.set_instance_color(k, Color.WHITE)
 		mm.set_instance_custom_data(k, Color(k + 1.0, 0, 0, 0))
 		k += 1

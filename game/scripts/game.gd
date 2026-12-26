@@ -9,6 +9,7 @@ var fade: ColorRect
 var fingers := false          # someone touched the screen: show the big round buttons
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	if OS.has_feature("web"):
 		Engine.max_fps = 0          # the browser sets the pace; a second clock would only burn the free time of every frame
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
@@ -36,6 +37,18 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(fade)
 
+## The Back button of a phone: a pause inside a place, one page back elsewhere, and out from the title page.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	var s := get_tree().current_scene
+	if s and s.has_method("go_back"):
+		s.go_back()
+	elif s and s.name.to_lower() != "menu":
+		go("menu")
+	else:
+		get_tree().quit()
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		fingers = true
@@ -55,7 +68,7 @@ func music_word() -> String:
 func reset() -> void:
 	var quiet: bool = data.get("no_music", false)
 	data = {"started": false, "place": "maldives", "coins": 0, "gems": 0, "hero": "kai", "heroes": ["kai", "mira"], "name": "Kai",
-		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "people": 1, "turn": 1, "no_music": quiet}
+		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 1 if OS.has_feature("mobile") else 0, "people": 1, "turn": 1, "no_music": quiet}
 
 ## Progress in one place: what was found, which trials are done, best stars.
 func place_data(id: String) -> Dictionary:

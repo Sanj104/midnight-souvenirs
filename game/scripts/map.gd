@@ -444,14 +444,13 @@ func _process(dt: float) -> void:
 			set_process(false)
 	queue_redraw()
 
-## Wide windows are filled; in a narrow one the whole width is shown, so that every place can be reached.
+## The world always fits: by its height in a wide window, by its width in a narrow one, so that every place can be reached.
 func view() -> Transform2D:
 	if size.x / size.y < 1.62:
 		var k := size.x / 1280.0
 		return Transform2D(0, Vector2(k, k), 0, Vector2(0, maxf(56.0, (size.y - 130.0 - 720 * k) / 2)))
-	var s := maxf(size.x / 1280.0, size.y / 720.0)
-	var o := Vector2((size.x - 1280 * s) / 2, minf(0.0, (size.y - 720 * s) / 2) - 16)
-	return Transform2D(0, Vector2(s, s), 0, o)
+	var s := size.y / 720.0          # a very wide phone gets more sea at the sides
+	return Transform2D(0, Vector2(s, s), 0, Vector2((size.x - 1280 * s) / 2, -16))
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and tab == "map":
@@ -473,6 +472,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("17508c"))
 	var m := view()
 	draw_set_transform_matrix(m)
+	if m.origin.x > 0:          # more sea left and right
+		var wide := m.origin.x / m.get_scale().x
+		draw_texture_rect_region(world, Rect2(-wide, 0, wide + 1, 746), Rect2(2, 0, 4, world.get_height()))
+		draw_texture_rect_region(world, Rect2(1279, 0, wide + 1, 746), Rect2(world.get_width() - 6, 0, 4, world.get_height()))
 	if m.origin.y > 0:          # more sea above and below
 		var far := size.y / m.get_scale().y
 		draw_texture_rect_region(world, Rect2(0, -far, 1280, far + 1), Rect2(0, 2, world.get_width(), 4))
