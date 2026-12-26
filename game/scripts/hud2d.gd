@@ -38,6 +38,10 @@ var held := {}
 var look := Vector2.ZERO
 var look_id := -1
 var big_map := false
+var map_tap := Vector2(-1, -1)
+var zoom := 0.0
+var pinch_id := -1
+var pinch := [Vector2.ZERO, Vector2.ZERO]
 var tapped := {}
 var powers := []
 var boss_name := ""
@@ -188,13 +192,14 @@ func pads() -> Dictionary:
 	d["esc"] = [Vector2(44, 170), 26, "Menu"]
 	d["diary"] = [Vector2(110, 170), 28, "Diary"]
 	d["help"] = [Vector2(176, 170), 26, "Help"]
+	d["guide"] = [Vector2(s.x - 178, 210), 30, "Guide"]
 	if can_ride:
 		d["ride"] = [Vector2(s.x - 190, s.y - 215), 34, "Ride"]
 	if show_play > 0.5:
 		d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Snack"]
 		d["swap"] = [Vector2(s.x - 380, s.y - 60), 30, "Swap"]
 	if show_play < 0.5:
-		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "help": d["help"]}
+		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "guide": d["guide"], "help": d["help"]}
 		if can_ride:
 			e["ride"] = d["ride"]
 		return e
@@ -296,7 +301,7 @@ func todo_card(s: Vector2) -> void:
 	card(Rect2(o + Vector2(10, -13), Vector2(108, 28)), Color("b8472f"), Color("ffe3a6"), 13, 2)
 	paint.draw_string(cinzel, o + Vector2(10, 7), "To do", HORIZONTAL_ALIGNMENT_CENTER, 108, 16, Color.WHITE)
 	if not touch:
-		paint.draw_string(spectral, o + Vector2(w - 86, 16), "H = help", HORIZONTAL_ALIGNMENT_RIGHT, 74, 14, Color("8a6a48"))
+		paint.draw_string(spectral, o + Vector2(w - 126, 16), "H help   G guide", HORIZONTAL_ALIGNMENT_RIGHT, 114, 14, Color("8a6a48"))
 	var y := o.y + 24
 	for q in todo:
 		if q[0]:
@@ -606,6 +611,9 @@ func take(k: String) -> bool:
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		touch = true
+		if e.pressed and big_map and e.position.distance_to(pads().map[0]) > 60:
+			map_tap = e.position
+			return
 		if e.pressed:
 			var p := pads()
 			for k in p:
@@ -616,17 +624,34 @@ func _input(e: InputEvent) -> void:
 			if e.position.x < paint.size.x * 0.45 and stick_id < 0:
 				stick_id = e.index
 				stick_from = e.position
+			elif look_id >= 0 and pinch_id < 0:
+				pinch_id = e.index
+				pinch[1] = e.position
 			else:
 				look_id = e.index
+				pinch[0] = e.position
 		else:
 			held.erase(e.index)
 			if e.index == stick_id:
 				stick_id = -1
 				stick = Vector2.ZERO
-			if e.index == look_id:
+			if e.index == look_id or e.index == pinch_id:
 				look_id = -1
+				pinch_id = -1
+	elif e is InputEventScreenDrag and e.index in [look_id, pinch_id] and pinch_id >= 0:      # two fingers: zoom
+		var was: float = pinch[0].distance_to(pinch[1])
+		pinch[0 if e.index == look_id else 1] = e.position
+		zoom -= log(maxf(pinch[0].distance_to(pinch[1]), 20.0) / maxf(was, 20.0)) * 1.2
 	elif e is InputEventScreenDrag and e.index == look_id:
 		look += e.relative
+		pinch[0] = e.position
+	elif e is InputEventMouseButton and e.pressed and not touch:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom -= 0.12
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom += 0.12
+		elif e.button_index == MOUSE_BUTTON_LEFT and big_map:
+			map_tap = e.position
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look += e.relative
 	elif e is InputEventScreenDrag and e.index == stick_id:

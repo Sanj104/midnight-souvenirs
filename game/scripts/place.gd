@@ -53,6 +53,14 @@ var high_tex: ImageTexture
 var haze: ShaderMaterial          # the far away hills
 var walls := []                   # building groups that can turn see-through: [node, middle, reach, see-through material]
 var see_k := 0.0
+var fine_n := 0
+var worst := -1
+var zoom_to := 4.3
+var air_jumps := 0
+var air_t := 0.0
+var jump_t := 0.0
+var gliding := false
+var canopy: MeshInstance3D
 var kit_mesh := {}
 var leaf_mats := {}
 var decks_round := []
@@ -110,7 +118,7 @@ func add_solid(kind: String, x: float, z: float, a: float, b: float, yaw: float,
 
 func push(p: Vector3, rad: float) -> Vector3:
 	for s in boxes.get(Vector2i(int(floor(p.x / 12)), int(floor(p.z / 12))), []):
-		if p.y > s[6] or p.y < s[5] - 2.0:
+		if p.y > s[6] - 0.12 or p.y < s[5] - 2.0:
 			continue
 		var d := Vector2(p.x, p.z) - (s[1] as Vector2)
 		if s[0] == "cyl":
@@ -182,7 +190,7 @@ func leafy(k: String) -> ShaderMaterial:
 		leaf_mats[k].set_shader_parameter("push", 0.0)
 	return leaf_mats[k]
 
-func palm_mesh(rng: RandomNumberGenerator) -> Array:
+func palm_mesh(rng: RandomNumberGenerator, bits := 6) -> Array:
 	var tr := SurfaceTool.new()
 	tr.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var fr := SurfaceTool.new()
@@ -209,13 +217,13 @@ func palm_mesh(rng: RandomNumberGenerator) -> Array:
 		var rise := 0.2 + 0.8 * (l % 3) / 2.0
 		var L := rng.randf_range(2.5, 3.2)
 		var prev := []
-		for s in 7:
-			var u := s / 6.0
+		for s in bits + 1:
+			var u := s / float(bits)
 			var c := tp + d * L * u * (1 - 0.18 * u) + Vector3(0, rise * 1.5 * u - (1.3 + 0.9 * rise) * u * u * 1.15, 0)
 			var cur := [c - side * 0.48 + Vector3(0, -0.24, 0), c, c + side * 0.48 + Vector3(0, -0.24, 0)]
 			if s > 0:
 				for e in 2:
-					for q in [[prev[e], (s - 1) / 6.0, e * 0.5], [cur[e], u, e * 0.5], [cur[e + 1], u, e * 0.5 + 0.5], [prev[e], (s - 1) / 6.0, e * 0.5], [cur[e + 1], u, e * 0.5 + 0.5], [prev[e + 1], (s - 1) / 6.0, e * 0.5 + 0.5]]:
+					for q in [[prev[e], (s - 1) / float(bits), e * 0.5], [cur[e], u, e * 0.5], [cur[e + 1], u, e * 0.5 + 0.5], [prev[e], (s - 1) / float(bits), e * 0.5], [cur[e + 1], u, e * 0.5 + 0.5], [prev[e + 1], (s - 1) / float(bits), e * 0.5 + 0.5]]:
 						fr.set_normal((Vector3(0, 1, 0) + side * (-0.7 if e == 0 else 0.7) + d * 0.3 * u).normalized())
 						fr.set_uv(Vector2(q[1], q[2]))
 						fr.set_color(Color(0.55 + 0.35 * rise, 0.4 + 2.2 * u, 0))
@@ -385,8 +393,14 @@ func orbit(dt: float, snap := false) -> void:
 	if hud:
 		hud.look = Vector2.ZERO
 	var sens := 0.0052 if hud and hud.touch else 0.0026
+	sens *= [0.62, 1.0, 1.55][clampi(int(Game.data.get("turn", 1)), 0, 2)]
 	cam_yaw -= l.x * sens
-	cam_pitch = clampf(cam_pitch + l.y * sens, -0.35, 1.2)
+	cam_pitch = clampf(cam_pitch + l.y * sens, -0.62, 1.42)
+	if hud and hud.zoom != 0.0:
+		zoom_to = clampf(zoom_to * exp(hud.zoom), 1.7, 10.5)
+		hud.zoom = 0.0
+	if not quiet:
+		cam_dist = lerpf(cam_dist, zoom_to, 1 - exp(-10 * dt))
 	if extra_cam != Vector3.ZERO:
 		cam.position = cam.position.lerp(extra_cam, 1 - exp(-1.6 * dt))
 		cam.look_at(look_at_)
@@ -428,6 +442,65 @@ func blocked(q: Vector3) -> bool:
 	return false
 
 # ------------------------------------------------------------ every frame
+
+## The top of a low thing (bench, crate, wall, stall) at a point, or far below if there is none.
+func ledge_at(p: Vector3) -> float:
+	var best := -99.0
+	var floor_y := hgt(p.x, p.z) if p.x < 1000 else ROOM.y
+	for s in boxes.get(Vector2i(int(floor(p.x / 12)), int(floor(p.z / 12))), []):
+		if s[6] - floor_y > 3.5 or s[6] < floor_y + 0.25:
+			continue
+		var d := Vector2(p.x, p.z) - (s[1] as Vector2)
+		if s[0] == "cyl":
+			if s[2] > 0.3 and d.length() < s[2] + 0.12:
+				best = maxf(best, s[6])
+		else:
+			var l := d.rotated(s[4])
+			if absf(l.x) < s[2] + 0.12 and absf(l.y) < s[3] + 0.12:
+				best = maxf(best, s[6])
+	return best
+
+## What the traveller can stand on: everything top() knows, and low things too.
+func stand(p: Vector3) -> float:
+	var h := top(p)
+	var l := ledge_at(p)
+	return maxf(h, l) if p.y > l - 0.32 else h
+
+## The striped parasol that carries you down slowly.
+func open_canopy(open: bool, dt: float) -> void:
+	if not canopy:
+		if not open:
+			return
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var add := func(q: Vector3, n2: Vector3, c: Color) -> void:
+			st.set_normal(n2)
+			st.set_color(c)
+			st.add_vertex(q)
+		for i in 10:
+			var col := Color("e8502f") if i % 2 == 0 else Color("fff4dc")
+			for r in 3:
+				var P := []
+				for q in [[i, r], [i + 1, r], [i + 1, r + 1], [i, r + 1]]:
+					var a: float = q[0] * TAU / 10
+					var u: float = q[1] / 3.0
+					P.append(Vector3(cos(a) * 0.95 * u, 0.42 * (1 - u * u), sin(a) * 0.95 * u))
+				for q in [0, 1, 2, 0, 2, 3]:
+					add.call(P[q], (P[q] + Vector3(0, 0.5, 0)).normalized(), col)
+		for i in 5:
+			for q in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var a: float = (i + q[0]) * TAU / 5
+				add.call(Vector3(cos(a) * 0.018, lerpf(-0.75, 0.44, q[1]), sin(a) * 0.018), Vector3(cos(a), 0, sin(a)), Color("7a4a24"))
+		canopy = MeshInstance3D.new()
+		canopy.mesh = st.commit()
+		canopy.material_override = person_mat()
+		canopy.scale = Vector3.ZERO
+		add_child(canopy)
+	var k := move_toward(canopy.scale.x, 1.0 if open else 0.0, dt * 7)
+	canopy.visible = k > 0.01
+	canopy.scale = Vector3.ONE * maxf(k, 0.001)
+	canopy.position = pos + Vector3(0, 2.02, 0)
+	canopy.rotation = Vector3(0.10 * sin(t * 2.1), t * 0.5, 0.08 * cos(t * 1.7))
 
 func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: float) -> void:
 	var fwd := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
@@ -499,18 +572,37 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 				hero.rotation.y = hero.heading
 			Game.play("jump", 0.8)
 	want *= boost
-	var acc := (34.0 if on_ground else 12.0) if riding.is_empty() else (20.0 if on_ground else 8.0)
+	var acc := (34.0 if on_ground else 17.0) if riding.is_empty() else (20.0 if on_ground else 8.0)
 	vel.x = move_toward(vel.x, want.x, acc * dt)
 	vel.z = move_toward(vel.z, want.z, acc * dt)
-	if jump and act in ["", "a1", "a2"] and (on_ground or swim):
-		vel.y = 7.4 * perk("jump", 1.14) if not swim else 4.6
-		on_ground = false
-		act = ""
-		Game.play("jump")
+	air_t = 0.0 if on_ground or swim else air_t + dt
+	jump_t = 0.14 if jump else jump_t - dt            # a jump pressed a moment too early still counts
+	if air_t == 0:
+		air_jumps = 1
+	if jump_t > 0 and act in ["", "a1", "a2"]:
+		if on_ground or swim or (air_t < 0.12 and vel.y <= 0):
+			vel.y = 7.4 * perk("jump", 1.14) if not swim else 4.6
+			on_ground = false
+			air_t = 0.2
+			jump_t = 0
+			act = ""
+			Game.play("jump")
+		elif air_jumps > 0 and riding.is_empty():
+			air_jumps -= 1
+			jump_t = 0
+			vel.y = 7.0 * perk("jump", 1.14)
+			burst(pos + Vector3(0, 0.1, 0), 7, Color(1.6, 1.5, 1.1), 2)
+			Game.play("jump", 1.28)
 	vel.y -= (17.5 if room == "" or id != "maldives" else 7.0) * dt
+	# hold the jump button while falling and the parasol opens
+	gliding = down(KEY_SPACE, "jump") and vel.y < -1.4 and air_t > 0.32 and riding.is_empty() and room == "" and act == "" and not swim and stamina > 1
+	if gliding:
+		vel.y = lerpf(vel.y + 17.5 * dt, -1.9, 1 - exp(-9 * dt))
+		stamina = maxf(0, stamina - dt * 13)
+	open_canopy(gliding, dt)
 	var p := pos + Vector3(vel.x, 0, vel.z) * dt
 	# too steep to climb: slide along instead
-	var h0 := top(pos)
+	var h0 := stand(pos)
 	var nr := slope(p.x, p.z)
 	var decked := h0 > hgt(pos.x, pos.z) + 0.15
 	if room == "" and nr.y < 0.64 and not decked and hgt(p.x, p.z) > pos.y - 0.6 and pos.y > -0.5:
@@ -520,12 +612,17 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			p += dn * into * dt * 1.05
 		p += dn * 2.6 * dt * (0.64 - nr.y) * 4
 	p = push(p, 0.34)
+	if not on_ground and vel.y < 4.0 and dir.length() > 0.3:       # pull yourself up on low walls, crates and stalls
+		var ledge := ledge_at(p + dir.normalized() * 0.55)
+		if ledge > pos.y + 0.05 and ledge < pos.y + 1.25:
+			vel.y = sqrt(35.0 * (ledge - pos.y + 0.30))
+			air_jumps = 1
 	if room == "":
 		p.x = clampf(p.x, -446, 446)
 		p.z = clampf(p.z, -446, 446)
 		if boss_on:
 			p = keep_in(p)
-	var g := top(Vector3(p.x, pos.y, p.z))
+	var g := stand(Vector3(p.x, pos.y, p.z))
 	for r in decks_round:
 		var rr = Vector2(p.x - r[0].x, p.z - r[0].y).length() / r[1]
 		if rr < 1:
@@ -570,7 +667,7 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			hero.stride(0.6)
 			hero.goal[0] = 62
 		elif not on_ground:
-			hero.pose("up" if vel.y > 0 else "fall")
+			hero.pose("up" if vel.y > 0 or gliding else "fall")
 		elif guard:
 			hero.pose("block")
 			var f = nearest(6)
@@ -737,6 +834,8 @@ var show_help := false
 var todo_t := 0.0
 var was_locked := false
 const Rides := preload("res://scripts/rides.gd")
+const Guide := preload("res://scripts/guide.gd")
+var guide: Node3D
 var rides := []                # bicycles and scooters standing around
 var riding := {}               # the one you sit on
 var mine := {}                 # the last one you rode: V calls it
@@ -828,6 +927,9 @@ func _ready() -> void:
 	orbit(1.0, true)
 	if P.stage > 0:
 		wake_night()
+	guide = Guide.new()
+	add_child(guide)
+	guide.setup(self)
 	clocked("hud")
 	make_doors()
 	place_rides()
@@ -1213,14 +1315,23 @@ func watch_speed(raw: float) -> void:
 		return
 	fps_t = 0.0
 	var f := Engine.get_frames_per_second()
-	if int(Game.data.pic) >= 0 or level >= 3 or f < 4 or busy or not get_window().has_focus():
+	if int(Game.data.pic) >= 0 or f < 4 or busy or not get_window().has_focus():
 		slow_n = 0
+		fine_n = 0
 		return
 	slow_n = slow_n + 1 if f < 50 else 0
-	if slow_n >= 3:
+	fine_n = fine_n + 1 if f >= 58 else 0
+	if slow_n >= (2 if f < 34 else 3) and level < 3:
 		slow_n = 0
+		fine_n = 0
 		fps_t = -2.0
+		worst = level              # this setting was too much, do not go back to it
 		Game.data.pic_auto = level + 1
+		set_quality()
+	elif fine_n >= 25 and level > 0 and level - 1 != worst:
+		fine_n = 0
+		fps_t = -2.0
+		Game.data.pic_auto = level - 1
 		set_quality()
 
 # ------------------------------------------------------------ pause and diary
@@ -1232,20 +1343,18 @@ func pause() -> void:
 	remember()
 	hud.big_map = false
 	while pausing:
-		var m := int(Game.data.pic)
-		var a: int = await hud.choose("Your journey is saved at this exact spot.", ["Keep playing", "What do I do?", "Open my diary", "Picture: %s" % (["Automatic", "Best", "Good", "Light", "Fastest"][m + 1]), Game.music_word(), "World map", "Save and go to the title page"], "Paused")
+		var a: int = await hud.choose("Your journey is saved at this exact spot.", ["Keep playing", "I am lost! Show me the way", "What do I do?", "Open my diary", "Settings", "World map", "Save and go to the title page"], "Paused")
 		if a == 0:
 			pausing = false
 		elif a == 1:
-			await open_help()
+			pausing = false
+			await guide.open()
 		elif a == 2:
-			await open_diary()
+			await open_help()
 		elif a == 3:
-			Game.data.pic = m + 1 if m < 3 else -1
-			set_quality()
-			Game.save_game()
+			await open_diary()
 		elif a == 4:
-			Game.switch_music()
+			await settings()
 		else:
 			remember()
 			pausing = false
@@ -1255,6 +1364,50 @@ func pause() -> void:
 			Game.save_game()
 			Game.go("map" if a == 5 else "menu")
 	keys["mouse"] = true
+
+func settings() -> void:
+	while true:
+		var m := int(Game.data.pic)
+		var c := int(Game.data.get("people", 1))
+		var z := int(Game.data.get("turn", 1))
+		var a: int = await hud.choose("Everything can be changed at any time.", ["Done", "Picture: %s" % (["Automatic", "Best", "Good", "Light", "Fastest"][m + 1]), "People in the streets: %s" % (["Few", "Normal", "Many"][c]), "Camera speed: %s" % (["Slow", "Normal", "Fast"][z]), Game.music_word()], "Settings")
+		match a:
+			1:
+				Game.data.pic = m + 1 if m < 3 else -1
+				set_quality()
+			2:
+				Game.data.people = (c + 1) % 3
+				choose_t = 0
+			3: Game.data.turn = (z + 1) % 3
+			4: Game.switch_music()
+			_: return
+		Game.save_game()
+
+func on_land(x2: float, z2: float) -> Vector3:
+	return Vector3(x2, top(Vector3(x2, hgt(x2, z2) + 1.5, z2)), z2)
+
+func show_map(open: bool) -> void:
+	hud.big_map = open
+	hud.map_tap = Vector2(-1, -1)
+	was_locked = false
+	if not hud.touch and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	keys["mouse"] = true
+
+## A touch on the big map sends the guide light there.
+func pick_on_map(q: Vector2) -> void:
+	var s := overlay.size
+	var R := (minf(s.x, s.y) - 150.0) / 2
+	var v := (q - s / 2 - Vector2(0, 22)) / R * 450.0
+	show_map(false)
+	if absf(v.x) > 440 or absf(v.y) > 440:
+		return
+	var c := cell(Vector3(v.x, 0, v.y))
+	var p := nav.get_point_position(c)
+	if nav.is_point_solid(c) or road(pos, Vector3(p.x, 0, p.y)).is_empty():
+		hud.say("No path leads there.", 2.2)
+		return
+	guide.start({"name": "the place you picked", "p": on_land(p.x, p.y), "near": 5.0})
 
 func side_of(p: Vector3) -> String:
 	if Vector2(p.x, p.z).length() < 75:
@@ -1765,6 +1918,8 @@ func grow() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 8
 	var pm := palm_mesh(r)
+	r.seed = 8
+	var pl := palm_mesh(r, 2)
 	var trunk := func(c: String, tx: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = paint_shader
@@ -1838,8 +1993,10 @@ func grow() -> void:
 		var k: String = key.split("|")[0]
 		var xs: Array = groups[key]
 		if k == "palm":
-			near_far(pm[0], xs, bark, 420)
-			near_far(pm[1], xs, leafy("frond"), 420)
+			near_far(pm[0], xs, bark, 300)
+			near_far(pm[1], xs, leafy("frond"), 100, false)
+			near_far(pl[1], xs, leafy("frond"), 420, false).visibility_range_begin = 100
+			near_far(pl[1], xs, leafy("frond"), 130).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		elif table.has(k):
 			var q: Array = table[k]
 			if q[0]:
@@ -1882,10 +2039,10 @@ func make_grass() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = shader("shader_type spatial;\nrender_mode specular_disabled, cull_disabled, shadows_disabled;\n" + COMMON + "
 uniform sampler2D nz : repeat_enable, filter_linear_mipmap; uniform sampler2D high : filter_linear, repeat_disable; uniform sampler2D splat : filter_linear, repeat_disable; uniform sampler2D ground : source_color, repeat_enable, filter_linear_mipmap; uniform vec3 tone : source_color = vec3(1.); uniform vec3 petal : source_color = vec3(1.); uniform vec3 petal2 : source_color = vec3(1.,.8,.2);
-uniform int side = 73; uniform vec2 base; uniform vec3 me; uniform float reach = 20.; uniform float tall = 1.; uniform float blooms = 1.; varying vec3 w; varying vec3 col;
+uniform int side = 73; uniform vec2 base; uniform vec2 mid; uniform vec3 me; uniform float reach = 20.; uniform float tall = 1.; uniform float blooms = 1.; varying vec3 w; varying vec3 col;
 void vertex(){
 	vec2 c = vec2(float(INSTANCE_ID%side), float(INSTANCE_ID/side)) - float(side/2) + base; float r1 = texelFetch(nz, ivec2(mod(c,256.)), 0).a; float r2 = texelFetch(nz, ivec2(mod(c.yx+vec2(37.,91.),256.)), 0).a; float r3 = texelFetch(nz, ivec2(mod(c+vec2(101.,53.),256.)), 0).a;
-	vec2 p = (c+vec2(r1,r2))*.62; vec4 s = textureLod(splat, (p+450.)/900., 0.); vec2 hu = ((p+450.)/1.5+.5)/601.; float y = textureLod(high, hu, 0.).r; float d = length(p-me.xz);
+	vec2 p = (c+vec2(r1,r2))*.62; vec4 s = textureLod(splat, (p+450.)/900., 0.); vec2 hu = ((p+450.)/1.5+.5)/601.; float y = textureLod(high, hu, 0.).r; float d = length(p-mid);
 	float patchy = textureLod(nz, p*.021, 0.).g; float grow = smoothstep(.45,.85,s.r)*(1.-smoothstep(.05,.2,s.b))*smoothstep(.5,.9,s.a)*(1.-smoothstep(.1,.4,s.g))*(1.-smoothstep(reach*.6,reach,d+r3*3.))*smoothstep(.12,.42,patchy+r2*.25);
 	float h = COLOR.r; bool flower = COLOR.b > .5; if(flower && (r3 < 1.-.075*blooms || grow < .6)) grow = 0.;
 	{	float a = r3*40.; vec3 v = VERTEX; v.xz = mat2(vec2(cos(a),sin(a)), vec2(-sin(a),cos(a)))*v.xz; float size = (.16+.30*patchy+.16*r1)*tall*grow; v.y *= size; v.xz *= .55+.6*grow; float gust = textureLod(nz, p*.013+vec2(TIME*.031,TIME*.017), 0.).g; float lean = h*h*size; v.xz += vec2(.8,.45)*(gust-.32)*lean*1.5 + vec2(sin(TIME*2.3+p.x*3.),cos(TIME*1.9+p.y*3.))*.05*lean;
@@ -1913,7 +2070,8 @@ void fragment(){ NORMAL = normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz); ALBEDO
 func grass_size() -> void:
 	if not grass:
 		return
-	var gr: int = [36, 28, 19, 12][level]
+	var gr: int = [29, 23, 16, 11][level]
+	grass.multimesh.set_meta("reach", gr * GRASS_STEP)
 	var side := gr * 2 + 1
 	if grass.multimesh.instance_count == side * side:
 		return
@@ -1933,7 +2091,11 @@ func grass_patch() -> void:
 		return
 	grass.visible = room == ""
 	if grass.visible:
-		grass.material_override.set_shader_parameter("base", Vector2(floorf(pos.x / GRASS_STEP), floorf(pos.z / GRASS_STEP)))
+		var ahead: float = grass.multimesh.get_meta("reach") * 0.5
+		var gx := pos.x + sin(cam_yaw) * ahead
+		var gz := pos.z + cos(cam_yaw) * ahead
+		grass.material_override.set_shader_parameter("base", Vector2(floorf(gx / GRASS_STEP), floorf(gz / GRASS_STEP)))
+		grass.material_override.set_shader_parameter("mid", Vector2(gx, gz))
 		grass.material_override.set_shader_parameter("me", pos)
 
 ## Hills on the horizon, drawn from noise, in the character of each country and faded by the air.
@@ -2031,6 +2193,7 @@ func detail(nd: Node3D, d: float) -> void:
 	nd.set_meta("lod", k)
 	if nd.human:
 		nd.inked(k == 0)
+		nd.skin_mesh.lod_bias = [0.55, 0.32, 0.16][k]
 		nd.skin_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	for q in nd.parts.values():
@@ -2138,62 +2301,145 @@ func little_keeper() -> Node3D:
 		b.add_child(e)
 	return b
 
+const CROWD := [[14, 26, 40], [11, 19, 28], [7, 12, 18], [4, 7, 11]]     # bodies at most: per picture setting, for few / normal / many
+var pool := {}                 # bodies waiting to be used again
+var choose_t := 0.0
+
+## Who gets a body? The nearest ones, up to the limit. People come and go only where the camera is not looking.
+func choose_crowd() -> void:
+	var most: int = CROWD[level][clampi(int(Game.data.get("people", 1)), 0, 2)]
+	var here := Vector2(pos.x, pos.z)
+	var fwd := Vector2(sin(cam_yaw), cos(cam_yaw))
+	var l := []
+	for f in folk:
+		var v: Vector2 = Vector2(f.at[0], f.at[1]) - here
+		var d := v.length()
+		f.d = d
+		if d < 64:
+			l.append([d - (12.0 if f.n else 0.0) - (30.0 if parcel_for(f) else 0.0) - (6.0 if f.say.size() > 0 else 0.0), f, d < 22 and v.dot(fwd) > 0])
+		elif f.n:
+			release(f)
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	var made := 0
+	for i in l.size():
+		var f: Dictionary = l[i][1]
+		if i < most:
+			if not f.n and made < 2 and (f.d < 54 and not l[i][2] or t < 3.0 or not settled):
+				made += 1 if settled else 0
+				f.n = borrow(f)
+		elif f.n and not l[i][2]:
+			release(f)
+	settled = true
+
+var settled := false
+func borrow(f: Dictionary) -> Node3D:
+	var b: Node3D
+	if pool.has(f.model) and pool[f.model].size() > 0:
+		b = pool[f.model].pop_back()
+		b.show()
+		b.position = on_land(f.at[0], f.at[1])
+		b.heading = f.yaw
+		b.rotation.y = f.yaw
+	else:
+		b = someone(f.model, f.at, f.yaw)
+	f.to = b.position
+	f.path = PackedVector2Array()
+	return b
+
+func release(f: Dictionary) -> void:
+	f.yaw = f.n.heading
+	f.n.hide()
+	if not pool.has(f.model):
+		pool[f.model] = []
+	pool[f.model].append(f.n)
+	f.n = null
+
 func crowd(step_t: float) -> void:
+	var away := is_night or room != ""
+	choose_t -= step_t
+	if choose_t <= 0 and not away:
+		choose_t = 0.35
+		choose_crowd()
 	var beat := Engine.get_process_frames()
+	var here := Vector2(pos.x, pos.z)
+	var near := []
 	var idx := 0
 	for f in folk:
-		idx += 1
-		var dt := step_t
-		var at := Vector2(f.at[0], f.at[1])
-		var d := at.distance_to(Vector2(pos.x, pos.z))
-		if d > 54 or is_night or room != "":
-			if f.n and (d > 64 or is_night):
-				f.n.queue_free()
-				f.n = null
-			elif f.n:
-				f.n.visible = room == ""
-			continue
 		if not f.n:
-			f.n = someone(f.model, f.at, f.yaw)
-			f.to = f.n.position
+			continue
+		if away:
+			release(f)
+			continue
+		idx += 1
 		var nd: Node3D = f.n
-		nd.visible = true
+		var at := Vector2(f.at[0], f.at[1])
+		var d := at.distance_to(here)
 		detail(nd, d)
-		if d > 20:      # far people think only every third frame
-			if (beat + idx) % 3 != 0:
-				continue
-			dt *= 3.0
+		# the farther away, the less often somebody needs a thought
+		var every := 1 if d < 16 else (2 if d < 28 else 4)
+		if (beat + idx) % every != 0:
+			continue
+		var dt := step_t * every
+		if d < 30:
+			near.append(f)
 		if not f.walk:
 			nd.pose("idle")
 			if d < 4.5:
 				nd.heading = atan2(-(pos.z - nd.position.z), pos.x - nd.position.x)
-			if d < 40:
-				nd.apply(dt)
+			nd.apply(dt)
 			continue
 		var v: Vector3 = f.to - nd.position
 		v.y = 0
-		if v.length() < 0.5:
+		if v.length() < 0.6 and f.path.size() > 0:
+			f.to = Vector3(f.path[0].x, 0, f.path[0].y)
+			f.path.remove_at(0)
+			v = f.to - nd.position
+			v.y = 0
+		if v.length() < 0.6 or f.get("chat", 0.0) > 0:
 			f.wait -= dt
-			nd.pose("idle")
+			f.chat = maxf(0.0, f.get("chat", 0.0) - dt)
 			nd.speed = 0
-			if f.wait < 0:
+			nd.pose("idle")
+			if d < 2.6:
+				nd.heading = atan2(-(pos.z - nd.position.z), pos.x - nd.position.x)
+			if f.wait < 0 and f.chat <= 0:
 				f.wait = randf_range(1, 7)
 				var a: Array = W0.town.pick_random()
 				if Vector2(a[0], a[1]).distance_to(at) < 60:
-					f.to = Vector3(a[0], 0, a[1])
+					f.path = road(nd.position, Vector3(a[0] + randf_range(-1.6, 1.6), 0, a[1] + randf_range(-1.6, 1.6)))
+					if f.path.size() > 1:
+						f.path.remove_at(0)
+						f.to = Vector3(f.path[0].x, 0, f.path[0].y)
 		else:
-			var np: Vector3 = push(nd.position + v.normalized() * 1.25 * dt, 0.4)
+			var go := v.normalized()
+			# keep an arm's length from everybody, and never walk through the traveller
+			var off := at - here
+			if off.length() < 1.1 and off.length() > 0.01:
+				go = (go + Vector3(off.x, 0, off.y).normalized() * 1.4).normalized()
+			for o in near:
+				if o != f and o.n:
+					var w := at - Vector2(o.at[0], o.at[1])
+					var wl := w.length()
+					if wl < 1.2 and wl > 0.01:
+						go = (go + Vector3(w.x - w.y * 0.6, 0, w.y + w.x * 0.6) / wl * (1.3 - wl)).normalized()
+						if o.walk and f.get("met", 0.0) < t and o.get("met", 0.0) < t and randf() < 0.25:      # two friends stop for a chat
+							var talk := randf_range(3, 7)
+							for q in [[f, o], [o, f]]:
+								q[0].chat = talk
+								q[0].met = t + 40.0
+								q[0].n.heading = atan2(-(q[1].at[1] - q[0].at[1]), q[1].at[0] - q[0].at[0])
+			var np: Vector3 = push(nd.position + go * 1.25 * dt, 0.4)
 			np.y = top(np + Vector3(0, 0.5, 0))
 			if np.distance_to(nd.position) < 0.3 * dt:
 				f.to = nd.position
+				f.path = PackedVector2Array()
 			nd.position = np
 			f.at = [np.x, np.z]
-			nd.heading = atan2(-v.z, v.x)
+			nd.heading = atan2(-go.z, go.x)
 			nd.speed = 1.2
 			nd.phase += dt * 1.25 / 0.2
 			nd.stride(0)
-		if d < 45:
-			nd.apply(dt)
+		nd.apply(dt)
 
 # ------------------------------------------------------------ coins, gems, drops
 
@@ -4383,7 +4629,7 @@ func _process(raw: float) -> void:
 		t += dt
 	hurry = maxf(0, hurry - dt)
 	watch_speed(raw)
-	if OS.has_feature("web") and not hud.touch:      # browsers let go of the mouse by themselves
+	if OS.has_feature("web") and not hud.touch and not hud.big_map:      # browsers let go of the mouse by themselves
 		if hud.asking or leaving:
 			was_locked = false
 		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -4429,7 +4675,15 @@ func _process(raw: float) -> void:
 		save_t = 0.0
 		remember()
 	if tap(KEY_M, "map"):
-		hud.big_map = not hud.big_map
+		show_map(not hud.big_map)
+	if hud.big_map and hud.map_tap.x >= 0:
+		pick_on_map(hud.map_tap)
+	hud.map_tap = Vector2(-1, -1)
+	if tap(KEY_G, "guide") and not busy and not leaving:
+		keys["mouse"] = true
+		await guide.open()
+		keys["mouse"] = true
+		return
 	if tap(KEY_F, "snack") and is_night and not busy:
 		eat()
 	if tap(KEY_Q, "swap") and is_night:
@@ -4457,6 +4711,7 @@ func _process(raw: float) -> void:
 			if tap([KEY_1, KEY_2, KEY_3][i], "s%d" % i):
 				cast_magic(i)
 	ride_follow(dt)
+	guide.tick(raw, mv)
 	think(dt)
 	if boss_on and boss and not busy:
 		boss.think(dt)
@@ -4707,6 +4962,29 @@ func draw_overlay() -> void:
 		o.draw_circle(at + Vector2(0, -R - 1), 11, Color("b8472f"), true, -1, true)
 		o.draw_string(hud.cinzel, at + Vector2(-10, -R + 4), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color.WHITE)
 	var to := func(p: Vector3) -> Vector2: return at + ((Vector2(p.x, p.z) - cp) / (span / 2) * R).limit_length(R * (1.0 if not big else 1.4))
+	# your bed is always marked, and so is the place the guide light leads to
+	var hm := to.call(Vector3(W0.bed[0], 0, W0.bed[1])) as Vector2
+	var hz := 1.0 if not big else 1.5
+	o.draw_circle(hm, 11 * hz, Color("173a5e"), true, -1, true)
+	o.draw_arc(hm, 11 * hz, 0, TAU, 24, Color("ffe3a6"), 2, true)
+	o.draw_colored_polygon(PackedVector2Array([hm + Vector2(0, -7) * hz, hm + Vector2(7, 0) * hz, hm + Vector2(4.5, 0) * hz, hm + Vector2(4.5, 6) * hz, hm + Vector2(-4.5, 6) * hz, hm + Vector2(-4.5, 0) * hz, hm + Vector2(-7, 0) * hz]), Color("fff5dc"))
+	if guide and guide.on:
+		var gm := to.call(guide.goal.p) as Vector2
+		if big and guide.path.size() > 1:
+			var line := PackedVector2Array()
+			for i in range(0, guide.path.size(), 3):
+				line.append(to.call(Vector3(guide.path[i].x, 0, guide.path[i].y)))
+			line.append(gm)
+			o.draw_polyline(line, Color("ffcf4a"), 4, true)
+		var star := PackedVector2Array()
+		for i in 10:
+			star.append(gm + Vector2.from_angle(i * PI / 5 - PI / 2 + t * 0.6) * ((12.0 if i % 2 == 0 else 5.5) + 1.5 * sin(t * 5)) * hz)
+		o.draw_colored_polygon(star, Color("ffcf4a"))
+		star.append(star[0])
+		o.draw_polyline(star, Color("7a4a10"), 2, true)
+	if big:
+		o.draw_string_outline(hud.spectral, at + Vector2(-R, R + 16), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, 6, Color("f6e6c2"))
+		o.draw_string(hud.spectral, at + Vector2(-R, R + 16), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, Color("3b2a1e"))
 	var h := to.call(pos) as Vector2
 	var a := Vector2(sin(cam_yaw), cos(cam_yaw))
 	var z := 1.0 if not big else 1.5 + 0.12 * sin(t * 4)
