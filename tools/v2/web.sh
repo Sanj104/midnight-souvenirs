@@ -8,7 +8,7 @@ sed "s#^html/export_icon=false#custom_template/release=\"$TPL\"\nhtml/export_ico
 trap 'rm -f "$HERE/../game/export_presets.cfg"' EXIT
 "$GODOT" --headless --path "$HERE/../game" --export-release "Web" "$(cygpath -m "$TMP/web/index.html" 2>/dev/null || echo "$TMP/web/index.html")" 2>&1 | grep -iE "^(SCRIPT )?ERROR" | head -5 || true
 rm -f "$OUT"/game.part* "$OUT"/index.*
-cp "$TMP"/web/index.js "$TMP"/web/index.wasm "$TMP"/web/index.audio*.js "$OUT/"; cp "$HERE/../game/icon.png" "$OUT/"; cp "$HERE/../game/art2d/menu_day.jpg" "$OUT/cover.jpg"; cp "$HERE/manifest.webmanifest" "$OUT/"
+cp "$TMP"/web/index.js "$TMP"/web/index.wasm "$TMP"/web/index.audio*.js "$OUT/"; cp "$HERE/../game/icon.png" "$OUT/"; cp "$HERE/../game/art2d/menu_day.jpg" "$OUT/cover.jpg"; cp "$HERE/manifest.webmanifest" "$HERE/programs.json" "$OUT/"
 split -b 24m -d -a 2 "$TMP/web/index.pck" "$OUT/game.part"
 cd "$OUT"; python - "$HERE/shell.html" "$TMP/web/index.pck" <<'P'
 import glob,os,json,hashlib,sys

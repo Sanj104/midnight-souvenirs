@@ -10,6 +10,8 @@ var fingers := false          # someone touched the screen: show the big round b
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
+	if "collect" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/tour.gd").new())
 	if OS.has_feature("web"):
 		Engine.max_fps = 0          # the browser sets the pace; a second clock would only burn the free time of every frame
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
@@ -68,7 +70,7 @@ func music_word() -> String:
 func reset() -> void:
 	var quiet: bool = data.get("no_music", false)
 	data = {"started": false, "place": "maldives", "coins": 0, "gems": 0, "hero": "kai", "heroes": ["kai", "mira"], "name": "Kai",
-		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 1 if OS.has_feature("mobile") else 0, "people": 1, "turn": 1, "no_music": quiet}
+		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 1 if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else 0, "people": 1, "turn": 1, "no_music": quiet}
 
 ## Progress in one place: what was found, which trials are done, best stars.
 func place_data(id: String) -> Dictionary:
