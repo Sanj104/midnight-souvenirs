@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Midnight Souvenirs</title><meta name="description" content="Collect by day. Survive by night. A 3D travel adventure through ten places."><meta name="theme-color" content="#0b1636"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest"><meta property="og:title" content="Midnight Souvenirs"><meta property="og:image" content="cover.jpg">
+<style>html,body{margin:0;height:100%;background:#0b1636;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;font-family:Georgia,serif;color:#fff2d0}canvas{display:block;outline:none}#s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:9vh;box-sizing:border-box;background:linear-gradient(#0b163600 45%,#0b1636e8),url(cover.jpg) center/cover;text-align:center}h1{margin:0;font-size:clamp(30px,6vw,68px);letter-spacing:.04em;color:#ffe7b0;text-shadow:0 3px 0 #3a1c4a,0 6px 24px #000}#b{width:min(420px,70vw);height:16px;border:3px solid #ffe7b0;border-radius:12px;overflow:hidden;background:#0b1636b0}#f{height:100%;width:0;background:#2f8f56}#m{font-size:19px;text-shadow:0 1px 6px #000;max-width:90vw}
+#r{display:none;position:fixed;inset:0;z-index:9;background:#0b1636f2;align-items:center;justify-content:center;flex-direction:column;gap:22px;font-size:22px;text-align:center}#r i{width:64px;height:110px;border:5px solid #ffe7b0;border-radius:14px;animation:t 2.4s ease-in-out infinite}@keyframes t{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}@media(orientation:portrait) and (pointer:coarse){#r{display:flex}}</style></head>
+<body><canvas id="canvas" tabindex="0"></canvas><div id="s"><h1>MIDNIGHT SOUVENIRS</h1><div id="b"><div id="f"></div></div><div id="m">Packing your bags...</div></div><div id="r"><i></i>Please turn your phone sideways</div>
+<script src="index.js?v=d381f99777"></script><script>
+const PARTS=["game.part00", "game.part01", "game.part02", "game.part03"],TOTAL=130879626,V="d381f99777",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
+let loaded=0,box=null;
+// The engine asks the graphics card in every picture whether clipping is on, and the game stands still until the
+// card has answered. The page remembers the answer itself, which gives back 2 to 5 ms of every picture.
+if(window.WebGL2RenderingContext){const P=WebGL2RenderingContext.prototype,en=P.enable,di=P.disable,gp=P.getParameter,S=3089;
+ P.enable=function(c){if(c===S)this.clipOn=true;en.call(this,c)};P.disable=function(c){if(c===S)this.clipOn=false;di.call(this,c)};
+ P.getParameter=function(c){return c===S?!!this.clipOn:gp.call(this,c)};
+ // It also waits for the answer after compiling each half of a program. A broken half shows up when the two are joined, so once is enough.
+ const sp=P.getShaderParameter;P.getShaderParameter=function(s,c){return c===35713?true:sp.call(this,s,c)}}
+// Only on the maker's own computer: #collect writes down every graphics program, #cold makes them all new to the browser.
+const HERE=location.hostname==="localhost",PROGRAMS=new Map,COLD=HERE&&/cold(\w+)/.exec(location.hash);
+if(HERE&&location.hash==="#collect"){const P=WebGL2RenderingContext.prototype,li=P.linkProgram,tf=P.transformFeedbackVaryings;P.transformFeedbackVaryings=function(p,v,m){p.tf=[v,m];tf.call(this,p,v,m)};
+ P.linkProgram=function(p){const q=this.getAttachedShaders(p).sort((a,b)=>this.getShaderParameter(b,35663)-this.getShaderParameter(a,35663)).map(x=>this.getShaderSource(x)).concat([p.tf||0]),k=JSON.stringify(q);const e=PROGRAMS.get(k)||PROGRAMS.set(k,{q,t:{}}).get(k);e.t[window.TAG||"0"]=1;li.call(this,p)}}
+if(COLD){const P=WebGL2RenderingContext.prototype,ss=P.shaderSource;P.shaderSource=function(s,t){ss.call(this,s,t.replace("\n","\n#define COLD"+COLD[1]+"\n"))}}
+// Very fast screens (120 pictures a second and more) get every second picture: calmer for the battery.
+{const raf=window.requestAnimationFrame.bind(window);let last=0;window.requestAnimationFrame=f=>raf(function g(t){if(t-last<10&&t!==last)return raf(g);last=t;f(t)})}
+function step(n){loaded+=n;const p=Math.max(0,Math.min(99,Math.floor(100*loaded/TOTAL)));f.style.width=p+"%";m.textContent="Loading "+p+"%  (the first visit takes the longest)"}
+// Every file is kept in this browser, so the next visit starts at once and works without internet.
+async function open_box(){try{if(!window.caches)return;for(const k of await caches.keys())if(k.startsWith("souvenirs2-")&&k!=="souvenirs2-"+V)await caches.delete(k);box=await caches.open("souvenirs2-"+V)}catch(e){box=null}}
+async function part(n,quiet){const u=n+"?v="+V,step=quiet?()=>{}:window.step;
+ try{const c=box&&await box.match(u);if(c){const b=await c.blob();step(b.size);return b}}catch(e){}
+ for(let t=0;;t++){let got=0;try{const r=await fetch(u);if(!r.ok)throw Error(r.status);const rd=r.body.getReader(),out=[];for(;;){const{done,value}=await rd.read();if(done)break;out.push(value);got+=value.length;step(value.length)}
+  const b=new Blob(out);if(box)box.put(u,new Response(b)).catch(()=>{});return b}catch(e){step(-got);if(t>=3)throw e;await new Promise(r=>setTimeout(r,1500*(t+1)))}}}
+// The graphics card needs a few hundred small programs, and making them one by one would halt the first visit to a place
+// for many seconds. While the game downloads they are made here, several at once; the browser remembers them for the game.
+async function prepare(){const g=document.createElement("canvas").getContext("webgl2",{antialias:false,alpha:false}),x=g&&g.getExtension("KHR_parallel_shader_compile");if(!x)return;
+ // exactly the set the engine switches on (its own list, and OVR_multiview2), or the browser would not find the programs again
+ for(const e of "ANGLE_instanced_arrays EXT_blend_minmax EXT_disjoint_timer_query EXT_frag_depth EXT_shader_texture_lod EXT_sRGB OES_element_index_uint OES_fbo_render_mipmap OES_standard_derivatives OES_texture_float OES_texture_half_float OES_texture_half_float_linear OES_vertex_array_object WEBGL_color_buffer_float WEBGL_depth_texture WEBGL_draw_buffers EXT_color_buffer_float EXT_conservative_depth EXT_disjoint_timer_query_webgl2 EXT_texture_norm16 NV_shader_noperspective_interpolation WEBGL_clip_cull_distance EXT_clip_control EXT_color_buffer_half_float EXT_depth_clamp EXT_float_blend EXT_polygon_offset_clamp EXT_texture_compression_bptc EXT_texture_compression_rgtc EXT_texture_filter_anisotropic KHR_parallel_shader_compile OES_texture_float_linear WEBGL_blend_func_extended WEBGL_compressed_texture_astc WEBGL_compressed_texture_etc WEBGL_compressed_texture_etc1 WEBGL_compressed_texture_s3tc WEBGL_compressed_texture_s3tc_srgb WEBGL_multi_draw WEBGL_polygon_mode OVR_multiview2".split(" "))g.getExtension(e);
+ const j=JSON.parse(await(await part("programs.json",1)).text()),bit=matchMedia("(pointer:coarse)").matches?2:1,L=j.l,
+ text=r=>{let o=[];for(let i=0;i<r.length;i+=2)for(let k=0;k<r[i+1];k++)o.push(L[r[i]+k]);return o.join("\n")},wait=ms=>new Promise(r=>setTimeout(r,ms)),t0=performance.now();
+ const todo=j.p.filter(p=>p[0]&bit),busy=[],most=Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)>>1));let n=0;
+ while((todo.length||busy.length)&&!g.isContextLost()){
+  while(todo.length&&busy.length<most){const[,v,f,tf]=todo.shift(),p=g.createProgram();for(const[k,t]of[[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const s=g.createShader(k);g.shaderSource(s,text(t));g.compileShader(s);g.attachShader(p,s);g.deleteShader(s)}if(tf)g.transformFeedbackVaryings(p,tf[0],tf[1]);g.linkProgram(p);busy.push(p)}
+  g.flush();await wait(12);
+  for(let i=busy.length;i--;)if(g.getProgramParameter(busy[i],x.COMPLETION_STATUS_KHR)){n+=g.getProgramParameter(busy[i],g.LINK_STATUS)?1:0;g.deleteProgram(busy[i]);busy.splice(i,1)}}
+ if(HERE)console.log("prepared "+n+" programs in "+Math.round(performance.now()-t0)+" ms");const l=g.getExtension("WEBGL_lose_context");l&&l.loseContext()}
+// On a phone the first touch opens the full screen, lying on its side.
+if(matchMedia("(pointer:coarse)").matches)addEventListener("pointerup",()=>{const d=document.documentElement;if(document.fullscreenElement||!d.requestFullscreen)return;d.requestFullscreen({navigationUI:"hide"}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape").catch(()=>{})).catch(()=>{})});
+addEventListener("contextmenu",e=>e.preventDefault());
+(async()=>{try{
+ const miss=Engine.getMissingFeatures({threads:false});if(miss.length){m.textContent="This browser cannot run the game. Please try the newest Chrome or Edge.";return}
+ await open_box();if(!/collect|unprepared/.test(location.hash))prepare().catch(e=>console.warn("no early programs",e));
+ const all=await Promise.all([...PARTS,"index.wasm"].map(part)),w=all.pop();
+ const pck=await new Blob(all).arrayBuffer();all.length=0;
+ const wasm=URL.createObjectURL(new Blob([w],{type:"application/wasm"}));
+ m.textContent="Opening the travel diary...";f.style.width="100%";
+ const e=new Engine(CFG);const real=window.fetch;window.fetch=(u,o)=>real(String(u).includes("index.wasm")||(u&&u.url&&u.url.includes("index.wasm"))?wasm:u,o);
+ await e.init("index");window.fetch=real;await e.preloadFile(pck,"index.pck");
+ await e.start({args:["--main-pack","index.pck",...(location.hash.startsWith("#clock")?["--","clock"]:location.hash=="#collect"&&HERE?["--","collect"]:[])],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();
+ addEventListener("beforeunload",ev=>{ev.preventDefault();ev.returnValue=""});
+}catch(e){console.error(e);m.textContent="The game could not load. Check your internet and refresh the page. ("+e+")"}})();
+</script></body></html>
