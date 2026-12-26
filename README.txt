@@ -29,7 +29,7 @@ In the Maldives, Norway, Florence, Japan, London and at home. Press E beside one
 Press V to call it to you from anywhere.
 
 KEYS
-W A S D move      mouse look       Shift run         Space jump
+W A S D or arrow keys move      mouse look       Shift run         Space jump
 E talk, take, use                  M map             Esc pause     Tab diary
 The game saves itself all the time. Continue brings you back to the exact spot.
 Left click or J hit                Right click or K block (just in time = perfect block)
@@ -57,3 +57,7 @@ NEW: CALM ROOMS
 Every place has a great building with rooms, a riddle, true stories and a treasure. In most places, stairs behind the
 last door lead down to the dangerous halls with the lost power.
 The rooms, the parasol, climbing and the phone page were first made by Rakshitha E for version 2 of this game.
+
+FOOD
+The food bar under your health goes down slowly (a full bar lasts ten minutes). Press F to eat. People in houses share
+their food, and finished jobs at night bring more. With an empty bar you slowly lose health, but never all of it.
