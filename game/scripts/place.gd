@@ -183,10 +183,11 @@ func many(mesh: Mesh, xs: Array, mat: Material = null, reach := 0.0, shadow := t
 	add_child(m)
 	return m
 
+const LEAF_TONE := {"frond": Vector3(0.80, 0.80, 0.70), "pinesnow": Vector3(0.66, 0.84, 0.88), "pine": Vector3(0.78, 0.86, 0.80), "sakura": Vector3(0.92, 0.80, 0.84), "autumn": Vector3(0.94, 0.78, 0.66)}
 func leafy(k: String) -> ShaderMaterial:
 	if not leaf_mats.has(k):
 		leaf_mats[k] = leaf_shader(tex(k))
-		leaf_mats[k].set_shader_parameter("tone", Vector3(0.90, 0.78, 0.74) if k != "frond" else Vector3(0.84, 0.76, 0.72))
+		leaf_mats[k].set_shader_parameter("tone", LEAF_TONE.get(k, Vector3(0.83, 0.82, 0.70)))
 		leaf_mats[k].set_shader_parameter("push", 0.0)
 	return leaf_mats[k]
 
@@ -360,7 +361,10 @@ func paint_time() -> void:
 	haze.set_shader_parameter("sunc", sun.light_color)
 	haze.set_shader_parameter("night", smoothstep(0.62, 0.92, tod))
 	haze.set_shader_parameter("hor", Color(DAY[i][2]).lerp(Color(DAY[i + 1][2]), k))
-	env.fog_density = (0.0011 + 0.0011 * smoothstep(0.7, 1.0, tod)) * look.fog
+	var dark := smoothstep(0.62, 0.9, tod)
+	env.fog_density = lerpf(0.0007, 0.0021, dark) * look.fog          # clear air by day, mist by night
+	env.adjustment_saturation = lerpf(1.24, 1.02, dark)
+	env.adjustment_contrast = lerpf(1.10, 1.05, dark)
 	night_tint()
 
 func feed_lamps() -> void:
@@ -883,8 +887,6 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("lamps_g", lamp_tex)
 	look = Lore.LOOK[W0.night]
 	make_light()
-	env.adjustment_saturation = 0.98
-	env.adjustment_contrast = 1.05
 	big_sky()
 	big_clouds()
 	sky.set_shader_parameter("aurora", float(look.get("aurora", 0.0)))
@@ -4945,7 +4947,7 @@ func draw_overlay() -> void:
 		frame_pen(o, tr, Color("b8472f"), Color("ffe3a6"), 25, 3)
 		o.draw_string(hud.cinzel, tr.position + Vector2(0, 36), W0.name, HORIZONTAL_ALIGNMENT_CENTER, tw, 30, Color.WHITE)
 		var c0 := at + Vector2(R - 62, -R + 66)
-		o.draw_circle(c0, 46, Color(0.99, 0.94, 0.82, 0.92), true, -1, true)
+		Look.dot(o, c0, 46, Color(0.99, 0.94, 0.82, 0.92))
 		o.draw_arc(c0, 46, 0, TAU, 48, Color("8a5a2a"), 3, true)
 		for k in 8:
 			var v := Vector2.from_angle(k * PI / 4 - PI / 2)
@@ -4961,18 +4963,18 @@ func draw_overlay() -> void:
 			var v := Vector2.from_angle(i * TAU / 64)
 			pts.append(at + v * R)
 			uv.append((cp + v * span / 2 + Vector2(half, half)) / 900.0)
-		o.draw_circle(at + Vector2(0, 3), R + 8, Color(0, 0, 0, 0.35), true, -1, true)
-		o.draw_circle(at, R + 7, Color("6b4526"), true, -1, true)
+		Look.dot(o, at + Vector2(0, 3), R + 8, Color(0, 0, 0, 0.35))
+		Look.dot(o, at, R + 7, Color("6b4526"))
 		o.draw_colored_polygon(pts, Color("2b5f86"))
 		o.draw_polygon(pts, PackedColorArray([shade]), uv, map_tex)
 		o.draw_arc(at, R + 1, 0, TAU, 64, Color("ffd98a"), 3, true)
-		o.draw_circle(at + Vector2(0, -R - 1), 11, Color("b8472f"), true, -1, true)
+		Look.dot(o, at + Vector2(0, -R - 1), 11, Color("b8472f"))
 		o.draw_string(hud.cinzel, at + Vector2(-10, -R + 4), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color.WHITE)
 	var to := func(p: Vector3) -> Vector2: return at + ((Vector2(p.x, p.z) - cp) / (span / 2) * R).limit_length(R * (1.0 if not big else 1.4))
 	# your bed is always marked, and so is the place the guide light leads to
 	var hm := to.call(Vector3(W0.bed[0], 0, W0.bed[1])) as Vector2
 	var hz := 1.0 if not big else 1.5
-	o.draw_circle(hm, 11 * hz, Color("173a5e"), true, -1, true)
+	Look.dot(o, hm, 11 * hz, Color("173a5e"))
 	o.draw_arc(hm, 11 * hz, 0, TAU, 24, Color("ffe3a6"), 2, true)
 	o.draw_colored_polygon(PackedVector2Array([hm + Vector2(0, -7) * hz, hm + Vector2(7, 0) * hz, hm + Vector2(4.5, 0) * hz, hm + Vector2(4.5, 6) * hz, hm + Vector2(-4.5, 6) * hz, hm + Vector2(-4.5, 0) * hz, hm + Vector2(-7, 0) * hz]), Color("fff5dc"))
 	if guide and guide.on:
@@ -4996,7 +4998,7 @@ func draw_overlay() -> void:
 	var a := Vector2(sin(cam_yaw), cos(cam_yaw))
 	var z := 1.0 if not big else 1.5 + 0.12 * sin(t * 4)
 	if big:
-		o.draw_circle(h, 20 + 3 * sin(t * 4), Color(1, 0.86, 0.3, 0.30), true, -1, true)
+		Look.dot(o, h, 20 + 3 * sin(t * 4), Color(1, 0.86, 0.3, 0.30))
 	for q in [[4.0, Color("3b1a10")], [0.0, Color("ffef9a") if big else Color.WHITE]]:
 		var k: float = q[0]
 		o.draw_colored_polygon(PackedVector2Array([h + a * (12 + k) * z, h + a.rotated(2.5) * (10 + k) * z, h - a * 3 * z, h + a.rotated(-2.5) * (10 + k) * z]), q[1])

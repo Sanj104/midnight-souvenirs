@@ -1,4 +1,5 @@
 extends Control
+const Look := preload("res://scripts/look.gd")
 ## After a boss: stars, coins, the special souvenir, and a page in the travel diary.
 const Lore := preload("res://scripts/lore.gd")
 const Hud := preload("res://scripts/hud2d.gd")
@@ -73,10 +74,10 @@ func _draw() -> void:
 		draw_texture_rect(pic, Rect2(Vector2(c - s / 2, 350 - s / 2 + 6 * sin(t * 2)), Vector2(s, s)), false)
 	elif last:
 		var o := Vector2(c, 360 + 5 * absf(sin(t * 4)))
-		draw_circle(o, 46, Color("120d20"), true, -1, true)
+		Look.dot(self, o, 46, Color("120d20"))
 		for s in [-1, 1]:
 			draw_colored_polygon(PackedVector2Array([o + Vector2(20 * s, -34), o + Vector2(38 * s, -70), o + Vector2(42 * s, -22)]), Color("120d20"))
-			draw_circle(o + Vector2(17 * s, -6), 10 if fmod(t, 3.4) > 0.14 else 2, Color("fff2a8"), true, -1, true)
+			Look.dot(self, o + Vector2(17 * s, -6), 10 if fmod(t, 3.4) > 0.14 else 2, Color("fff2a8"))
 		draw_arc(o + Vector2(0, 14), 11, 0.3, PI - 0.3, 12, Color("fff2a8"), 3, true)
 	mid(cinzel, String(L.reward[1]).to_upper(), 466, 30, Color("fff2d0", g))
 	mid(spectral, "Coins collected here: %d     Times defeated: %d" % [L.coins, L.falls], 508, 23, Color("ffffff", g))

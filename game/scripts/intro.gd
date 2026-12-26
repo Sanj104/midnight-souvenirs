@@ -1,4 +1,5 @@
 extends Control
+const Look := preload("res://scripts/look.gd")
 ## The 19-second opening. Everything is drawn from one clock, `t`.
 const UI := preload("res://scripts/ui.gd")
 const LENGTH := 19.0
@@ -124,12 +125,12 @@ func _draw() -> void:
 		var u := clampf((t - 8.4) / 2.7, 0, 1) * (route.size() - 1)
 		for k in range(16, -1, -1):
 			var r := (34 - k * 1.5) * (1 + 0.12 * sin(t * 9 + k))
-			draw_circle(off + sample(u - k * 2.6), r, Color(0.02, 0.0, 0.06, dark * (0.95 - k * 0.045)), true, -1, true)
+			Look.dot(self, off + sample(u - k * 2.6), r, Color(0.02, 0.0, 0.06, dark * (0.95 - k * 0.045)))
 		var e := smoothstep(10.4, 10.7, t) * (1 - smoothstep(11.5, 11.8, t))
 		if e > 0:
 			var lid := 0.15 if (t > 11.05 and t < 11.15) else 1.0
 			for cl in [Vector2(-190, 30), Vector2(-90, -30), Vector2(20, -45), Vector2(120, -20), Vector2(200, 35), Vector2(0, 50), Vector2(-100, 60), Vector2(105, 60)]:
-				draw_circle(off + Vector2(640, 330) + cl, 105, Color(0.09, 0.06, 0.2, e), true, -1, true)
+				Look.dot(self, off + Vector2(640, 330) + cl, 105, Color(0.09, 0.06, 0.2, e))
 			for sd in [-1, 1]:
 				var c: Vector2 = off + Vector2(640 + 78 * sd, 330)
 				for g in 5:
@@ -192,8 +193,8 @@ func draw_map(m: Transform2D) -> void:
 	draw_texture_rect(world, Rect2(0, 0, 1280, 720), false)
 	var u := clampf((t - 3.4) / 4.4, 0, 1) * (route.size() - 1)
 	for i in range(0, int(u), 2):
-		draw_circle(route[i] + Vector2(1, 2), 4, Color(0, 0, 0, 0.25), true, -1, true)
-		draw_circle(route[i], 4, Color("e8402f"), true, -1, true)
+		Look.dot(self, route[i] + Vector2(1, 2), 4, Color(0, 0, 0, 0.25))
+		Look.dot(self, route[i], 4, Color("e8402f"))
 	draw_texture_rect(hm, Rect2(HOME + Vector2(-32, -34), Vector2(64, 64) * hm.get_size() / hm.get_width()), false)
 	for i in STOPS.size():
 		var k := clampf((u - stop_at[i] + 8) / 11.0, 0, 1)

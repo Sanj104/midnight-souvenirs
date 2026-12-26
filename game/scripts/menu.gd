@@ -1,4 +1,5 @@
 extends Control
+const Look := preload("res://scripts/look.gd")
 ## Front page: a painted view of the island behind, your traveller in front, gold buttons.
 const Hud := preload("res://scripts/hud2d.gd")
 const Hero3 := preload("res://scripts/hero3d.gd")
@@ -188,4 +189,4 @@ func _draw() -> void:
 	draw_string(spectral, Vector2(84, 260), "Collect by Day. Survive by Night.", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color.WHITE)
 	if n > 0.5:
 		for s in [-1, 1]:
-			draw_circle(Vector2(size.x * 0.56 + s * 8, size.y * 0.74), 4.5 if fmod(t, 3.1) > 0.12 else 1.0, Color(1, 0.95, 0.6, n), true, -1, true)
+			Look.dot(self, Vector2(size.x * 0.56 + s * 8, size.y * 0.74), 4.5 if fmod(t, 3.1) > 0.12 else 1.0, Color(1, 0.95, 0.6, n))

@@ -1,4 +1,5 @@
 extends Control
+const Look := preload("res://scripts/look.gd")
 ## The travel map: a painted world with ten little landmarks, a ticket desk, travellers, upgrades and the souvenir shelf.
 const Lore := preload("res://scripts/lore.gd")
 const Hud := preload("res://scripts/hud2d.gd")
@@ -354,8 +355,8 @@ func show_ups() -> void:
 		dots.draw.connect(func():
 			for i in Lore.UP_GEMS.size():
 				var o := Vector2(dots.size.x / 2 + (i - 1.5) * 34, 13)
-				dots.draw_circle(o, 11, Color.WHITE, true, -1, true)
-				dots.draw_circle(o, 8, look[k][1] if i < n else Color(0, 0, 0, 0.12), true, -1, true))
+				Look.dot(dots, o, 11, Color.WHITE)
+				Look.dot(dots, o, 8, look[k][1] if i < n else Color(0, 0, 0, 0.12)))
 		v.add_child(dots)
 		if n >= Lore.UP_GEMS.size():
 			press("Complete", func(): pass, true, look[k][1], v)
@@ -372,10 +373,10 @@ func show_ups() -> void:
 
 func emblem(c: Control, k: String, col: Color) -> void:
 	var o := c.size / 2
-	c.draw_circle(o + Vector2(0, 4), 64, Color(col.darkened(0.4), 0.3), true, -1, true)
-	c.draw_circle(o, 64, Color.WHITE, true, -1, true)
-	c.draw_circle(o, 57, col, true, -1, true)
-	c.draw_circle(o + Vector2(-8, -10), 42, Color(1, 1, 1, 0.13), true, -1, true)
+	Look.dot(c, o + Vector2(0, 4), 64, Color(col.darkened(0.4), 0.3))
+	Look.dot(c, o, 64, Color.WHITE)
+	Look.dot(c, o, 57, col)
+	Look.dot(c, o + Vector2(-8, -10), 42, Color(1, 1, 1, 0.13))
 	var w := Color("fffaf0")
 	match k:
 		"heart":
@@ -473,9 +474,9 @@ func _draw() -> void:
 	for i in 7:
 		var p := Vector2(fmod(i * 233.0 + t * (6 + i % 3), 1500.0) - 110, 60 + fmod(i * 131.0, 560.0))
 		for k in 5:
-			draw_circle(p + Vector2(k * 19 + 24, 34 + 5 * sin(k * 2.0)), 17 - absf(k - 2) * 3, Color(0, 0.08, 0.2, 0.07), true, -1, true)
+			Look.dot(self, p + Vector2(k * 19 + 24, 34 + 5 * sin(k * 2.0)), 17 - absf(k - 2) * 3, Color(0, 0.08, 0.2, 0.07))
 		for k in 5:
-			draw_circle(p + Vector2(k * 19, 5 * sin(k * 2.0)), 18 - absf(k - 2) * 3, Color(1, 1, 1, 0.34), true, -1, true)
+			Look.dot(self, p + Vector2(k * 19, 5 * sin(k * 2.0)), 18 - absf(k - 2) * 3, Color(1, 1, 1, 0.34))
 	for i in Lore.ORDER.size() - 1:
 		var a: Vector2 = at[Lore.ORDER[i]]
 		var b: Vector2 = at[Lore.ORDER[i + 1]]
@@ -485,8 +486,8 @@ func _draw() -> void:
 		for k in num:
 			var u := (k + (fmod(t * 0.6, 1.0) if on else 0.0)) / num
 			var q := a.lerp(c, u).lerp(c.lerp(b, u), u)
-			draw_circle(q + Vector2(1, 2), 3.2, Color(0, 0.05, 0.15, 0.3), true, -1, true)
-			draw_circle(q, 3.0 if on else 2.4, Color("ffd23f") if on else Color(1, 1, 1, 0.55), true, -1, true)
+			Look.dot(self, q + Vector2(1, 2), 3.2, Color(0, 0.05, 0.15, 0.3))
+			Look.dot(self, q, 3.0 if on else 2.4, Color("ffd23f") if on else Color(1, 1, 1, 0.55))
 	for id in Lore.ORDER:
 		var p: Vector2 = at[id]
 		var ok := open_to(id)
@@ -495,8 +496,8 @@ func _draw() -> void:
 		var k := 1.0 + (0.16 + 0.03 * sin(t * 3)) * float(on) + 0.05 * sin(t * 3.4) * float(ok and not got and not on)
 		draw_set_transform_matrix(m * Transform2D(0, Vector2(k, k * 0.42), 0, p + Vector2(0, 16)))
 		if on:
-			draw_circle(Vector2.ZERO, 52, Color(1, 0.86, 0.35, 0.55 + 0.2 * sin(t * 4)), true, -1, true)
-		draw_circle(Vector2.ZERO, 38, Color(0, 0.05, 0.1, 0.3), true, -1, true)
+			Look.dot(self, Vector2.ZERO, 52, Color(1, 0.86, 0.35, 0.55 + 0.2 * sin(t * 4)))
+		Look.dot(self, Vector2.ZERO, 38, Color(0, 0.05, 0.1, 0.3))
 		draw_set_transform_matrix(m)
 		var tx: Texture2D = land[id]
 		var z := tx.get_size() * 74.0 / maxf(tx.get_width(), tx.get_height()) * k
@@ -520,11 +521,11 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([q + Vector2(4, 1), q + Vector2(-9, 18), q + Vector2(-15, 18), q + Vector2(-7, 1)]), Color("e8573c"))
 	draw_colored_polygon(PackedVector2Array([q + Vector2(-15, -4), q + Vector2(-25, -17), q + Vector2(-18, -17), q + Vector2(-8, -5)]), Color("e8573c"))
 	for k in 3:
-		draw_circle(q + Vector2(-5 + k * 7, -2), 1.8, Color("2f86c4"), true, -1, true)
+		Look.dot(self, q + Vector2(-5 + k * 7, -2), 1.8, Color("2f86c4"))
 	# two eyes that should not be on a map
 	if fmod(t, 9) > 6.5 and not "keeper" in Game.data.friends:
 		for s in [-1, 1]:
-			draw_circle(Vector2(1000 + 20 * sin(t * 0.3) + 9 * s, 470), 4.5, Color(1, 0.95, 0.6), true, -1, true)
+			Look.dot(self, Vector2(1000 + 20 * sin(t * 0.3) + 9 * s, 470), 4.5, Color(1, 0.95, 0.6))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if tab != "map":
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.1, 0.25, 0.45))

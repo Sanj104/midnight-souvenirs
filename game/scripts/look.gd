@@ -134,3 +134,16 @@ void fragment(){
 }"
 ## See-through walls: whatever stands between the camera and the traveller dissolves into fine dots.
 const SEE := "vec3 cc = CAMERA_POSITION_WORLD; vec3 cd = hero_g.xyz-cc; float ct = dot(w-cc,cd)/max(dot(cd,cd),.01); if(ct < .94 && hero_g.w > 0.){ float rr = length(w-cc-cd*max(ct,0.)); float kk = smoothstep(1.75,.85,rr)*hero_g.w*.97; if(kk > texelFetch(nz, ivec2(mod(FRAGCOORD.xy,256.)), 0).a) discard; }"
+
+## A filled round dot from one shared picture. Many dots become a single draw, unlike draw_circle().
+static var dot_tex: Texture2D
+static func dot(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	if not dot_tex:
+		var im := Image.create(128, 128, true, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				im.set_pixel(x, y, Color(1, 1, 1, clampf((62.0 - Vector2(x - 63.5, y - 63.5).length()) / 1.6 + 0.5, 0, 1)))
+		im.generate_mipmaps()
+		dot_tex = ImageTexture.create_from_image(im)
+	var k := r * 64.0 / 62.0
+	c.draw_texture_rect(dot_tex, Rect2(p.x - k, p.y - k, k * 2, k * 2), false, col)

@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Look := preload("res://scripts/look.gd")
 ## Dark fantasy interface: gold frames, health and energy, boss bar, souvenir buttons, titles, results.
 const GOLD := Color("d9b46a")
 const DARK := Color(0.03, 0.04, 0.09, 0.78)
@@ -275,15 +276,15 @@ func on_draw() -> void:
 	purse(s)
 	if touch and bars < 0.1 and not asking:
 		var o := stick_from if stick_id >= 0 else Vector2(130, s.y - 125)
-		paint.draw_circle(o, 74, Color(0.04, 0.06, 0.12, 0.4), true, -1, true)
+		Look.dot(paint, o, 74, Color(0.04, 0.06, 0.12, 0.4))
 		paint.draw_arc(o, 74, 0, TAU, 48, Color(GOLD, 0.6), 2, true)
-		paint.draw_circle(o + stick * 50, 32, Color(GOLD, 0.6), true, -1, true)
+		Look.dot(paint, o + stick * 50, 32, Color(GOLD, 0.6))
 		var p := pads()
 		for k in p:
 			if p[k][2] == "":
 				continue
 			var on: bool = k in held.values()
-			paint.draw_circle(p[k][0], p[k][1], Color(0.05, 0.08, 0.16, 0.65 if not on else 0.95), true, -1, true)
+			Look.dot(paint, p[k][0], p[k][1], Color(0.05, 0.08, 0.16, 0.65 if not on else 0.95))
 			paint.draw_arc(p[k][0], p[k][1], 0, TAU, 40, Color(GOLD, 0.9), 2.5, true)
 			paint.draw_string(spectral, p[k][0] + Vector2(-50, 7), p[k][2], HORIZONTAL_ALIGNMENT_CENTER, 100, 19, Color("fff2d0"))
 	if flash > 0:
@@ -309,7 +310,7 @@ func todo_card(s: Vector2) -> void:
 		var fs := fit(spectral, q[1], 17, w - 82)
 		paint.draw_string(spectral, Vector2(o.x + 46, y + 21), q[1], HORIZONTAL_ALIGNMENT_LEFT, w - 80, fs, Color("2f7d46") if q[2] else INK)
 		var c := Vector2(o.x + w - 20, y + 15)
-		paint.draw_circle(c, 9, Color("2f9a56") if q[2] else Color(1, 1, 1, 0.8), true, -1, true)
+		Look.dot(paint, c, 9, Color("2f9a56") if q[2] else Color(1, 1, 1, 0.8))
 		paint.draw_arc(c, 9, 0, TAU, 24, Color("a87a3c"), 1.5, true)
 		if q[2]:
 			paint.draw_polyline(PackedVector2Array([c + Vector2(-4, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), Color.WHITE, 2.5, true)
@@ -324,15 +325,15 @@ func charms(s: Vector2) -> void:
 		var k: float = clampf(q[1] / q[2], 0, 1)
 		var last: bool = q[1] < 5.0
 		var r := 34.0 + (3.0 * absf(sin(t * 6)) if last else 0.0)
-		paint.draw_circle(o + Vector2(0, 3), r + 4, Color(0, 0, 0, 0.3), true, -1, true)
-		paint.draw_circle(o, r + 3, Color("fff5dc"), true, -1, true)
-		paint.draw_circle(o, r - 1, Color("22344f"), true, -1, true)
+		Look.dot(paint, o + Vector2(0, 3), r + 4, Color(0, 0, 0, 0.3))
+		Look.dot(paint, o, r + 3, Color("fff5dc"))
+		Look.dot(paint, o, r - 1, Color("22344f"))
 		var pts := PackedVector2Array([o])
 		for i in 33:
 			pts.append(o + Vector2.from_angle(-PI / 2 + TAU * k * i / 32.0) * (r - 1))
 		if k > 0.01:
 			paint.draw_colored_polygon(pts, col if not last else col.lerp(Color.WHITE, 0.5 + 0.5 * sin(t * 12)))
-		paint.draw_circle(o, r - 10, Color("22344f"), true, -1, true)
+		Look.dot(paint, o, r - 10, Color("22344f"))
 		paint.draw_string(cinzel, o + Vector2(-30, 9), str(ceili(q[1])), HORIZONTAL_ALIGNMENT_CENTER, 60, 25, Color.WHITE)
 		var nm: String = q[0]
 		var w := spectral.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 18
@@ -357,8 +358,8 @@ func purse(s: Vector2) -> void:
 		var o := Vector2(394, 118)
 		for k in 3:
 			var c := Color("f2a65a") if k < snacks else Color(0.2, 0.22, 0.3, 0.8)
-			paint.draw_circle(o + Vector2(k * 24, 0), 9, c, true, -1, true)
-			paint.draw_circle(o + Vector2(k * 24 - 2, -3), 3, c.lightened(0.4), true, -1, true)
+			Look.dot(paint, o + Vector2(k * 24, 0), 9, c)
+			Look.dot(paint, o + Vector2(k * 24 - 2, -3), 3, c.lightened(0.4))
 		if not touch:
 			paint.draw_string(spectral, o + Vector2(66, 8), "F", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("fff2d0", 0.7))
 	if weapon != "" and show_play > 0.5:
@@ -520,7 +521,7 @@ func diary(head: String, rows: Array, close := "Close the diary") -> void:
 				if p[1]:
 					pt.draw.connect(func():
 						var c := Vector2(pt.size.x - 9, pt.size.y - 9)
-						pt.draw_circle(c, 10, Color("2f9a56"), true, -1, true)
+						Look.dot(pt, c, 10, Color("2f9a56"))
 						pt.draw_polyline(PackedVector2Array([c + Vector2(-5, 0), c + Vector2(-1, 4), c + Vector2(5, -4)]), Color.WHITE, 3, true))
 			var w3 := VBoxContainer.new()
 			w3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -586,8 +587,8 @@ func ability(i: int, a: float) -> void:
 	var pulse := 0.5 + 0.5 * sin(t * 3)
 	if ok:
 		for k in 4:
-			paint.draw_circle(p, 40 + k * 3, Color(col, a * 0.09 * (0.5 + pulse)), true, -1, true)
-	paint.draw_circle(p, 38, Color(0.03, 0.05, 0.11, 0.85 * a), true, -1, true)
+			Look.dot(paint, p, 40 + k * 3, Color(col, a * 0.09 * (0.5 + pulse)))
+	Look.dot(paint, p, 38, Color(0.03, 0.05, 0.11, 0.85 * a))
 	if tex[i]:
 		paint.draw_texture_rect(tex[i], Rect2(p - Vector2(30, 30), Vector2(60, 60)), false, Color(1, 1, 1, a) if ok else Color(0.4, 0.42, 0.5, a))
 	if not ok:
