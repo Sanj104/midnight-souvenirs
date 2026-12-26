@@ -39,6 +39,12 @@ var overlay: Control
 var map_tex: Texture2D
 var grass: MultiMeshInstance3D
 var grass_at := Vector3.INF
+var zoom_to := 4.3
+var air_jumps := 0
+var air_t := 0.0
+var jump_t := 0.0
+var gliding := false
+var canopy: MeshInstance3D
 var bursts := []
 var folk := []
 var hitlist := []
@@ -132,7 +138,7 @@ func push(p: Vector3, rad: float) -> Vector3:
 				d = l.rotated(-s[4])
 				p.x = s[1].x + d.x
 				p.z = s[1].y + d.y
-	if p.x > 3500 and delve and delve.built:
+	if p.x > 3500 and p.x < 4600 and delve and delve.built:
 		p = delve.keep_out(p, rad)
 	return p
 
@@ -385,8 +391,14 @@ func orbit(dt: float, snap := false) -> void:
 	if hud:
 		hud.look = Vector2.ZERO
 	var sens := 0.0052 if hud and hud.touch else 0.0026
+	sens *= [0.62, 1.0, 1.55][clampi(int(Game.data.turn), 0, 2)]
 	cam_yaw -= l.x * sens
-	cam_pitch = clampf(cam_pitch + l.y * sens, -0.35, 1.2)
+	cam_pitch = clampf(cam_pitch + l.y * sens, -0.55, 1.3)
+	if hud and hud.zoom != 0.0:
+		zoom_to = clampf(zoom_to * exp(hud.zoom), 1.9, 10.0)
+		hud.zoom = 0.0
+	if not quiet:
+		cam_dist = lerpf(cam_dist, zoom_to, 1 - exp(-10 * dt))
 	if extra_cam != Vector3.ZERO:
 		cam.position = cam.position.lerp(extra_cam, 1 - exp(-1.6 * dt))
 		cam.look_at(look_at_)
@@ -395,7 +407,7 @@ func orbit(dt: float, snap := false) -> void:
 	var right := fwd.cross(Vector3.UP)
 	var eye := pos + Vector3(0, 1.22 if hero.human else 1.52, 0) + right * 0.34
 	var back := (-fwd * cos(cam_pitch) + Vector3(0, sin(cam_pitch), 0))
-	var dist := cam_dist * (0.62 if room == "house" else 1.0) + (1.2 if fighting() else 0.0) * danger + (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)
+	var dist := cam_dist * (0.62 if room == "house" else (0.78 if room == "hall" else 1.0)) + (1.2 if fighting() else 0.0) * danger + (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)
 	for i in 12:
 		var q := eye + back * dist * (i + 1) / 12.0
 		if (room == "" and q.y < hgt(q.x, q.z) + 0.3) or blocked(q):
@@ -406,6 +418,8 @@ func orbit(dt: float, snap := false) -> void:
 		want.y = maxf(want.y, maxf(hgt(want.x, want.z), 0.0) + 0.3)
 	if room == "house":
 		want.y = minf(want.y, home_at.y + 2.75)
+	elif room == "hall":
+		want.y = minf(want.y, halls.ceiling_at(want) - 0.45)
 	elif room == "delve":
 		want.y = minf(want.y, Delve.AT.y + 4.7)
 	cam_at = want if snap else cam_at.lerp(want, 1 - exp(-16 * dt))
@@ -428,6 +442,77 @@ func blocked(q: Vector3) -> bool:
 	return false
 
 # ------------------------------------------------------------ every frame
+
+## The top of a low thing (bench, crate, wall, stall) at a point, or far below if there is none.
+func ledge_at(p: Vector3) -> float:
+	var best := -99.0
+	if room == "delve":
+		return best
+	var floor_y := hgt(p.x, p.z) if p.x < 1000 else ROOM.y
+	for s in boxes.get(Vector2i(int(floor(p.x / 12)), int(floor(p.z / 12))), []):
+		if s[6] - floor_y > 3.5 or s[6] < floor_y + 0.25:
+			continue
+		var d := Vector2(p.x, p.z) - (s[1] as Vector2)
+		if s[0] == "cyl":
+			if s[2] > 0.3 and d.length() < s[2] + 0.12:
+				best = maxf(best, s[6])
+		else:
+			var l := d.rotated(s[4])
+			if absf(l.x) < s[2] + 0.12 and absf(l.y) < s[3] + 0.12:
+				best = maxf(best, s[6])
+	return best
+
+
+## What the traveller can stand on: everything top() knows, and low things too.
+func stand(p: Vector3) -> float:
+	var h := top(p)
+	var l := ledge_at(p)
+	return maxf(h, l) if p.y > l - 0.32 else h
+
+
+## The striped parasol that carries you down slowly.
+func open_canopy(open: bool, dt: float) -> void:
+	if not canopy:
+		if not open:
+			return
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var add := func(q: Vector3, n2: Vector3, c: Color) -> void:
+			st.set_normal(n2)
+			st.set_color(c)
+			st.add_vertex(q)
+		for i in 10:
+			var col := Color("e8502f") if i % 2 == 0 else Color("fff4dc")
+			for r in 3:
+				var P := []
+				for q in [[i, r], [i + 1, r], [i + 1, r + 1], [i, r + 1]]:
+					var a: float = q[0] * TAU / 10
+					var u: float = q[1] / 3.0
+					P.append(Vector3(cos(a) * 0.95 * u, 0.42 * (1 - u * u), sin(a) * 0.95 * u))
+				for q in [0, 2, 1, 0, 3, 2]:
+					add.call(P[q], (P[q] + Vector3(0, 0.5, 0)).normalized(), col)
+		for i in 5:
+			for q in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var a: float = (i + q[0]) * TAU / 5
+				add.call(Vector3(cos(a) * 0.018, lerpf(-0.75, 0.44, q[1]), sin(a) * 0.018), Vector3(cos(a), 0, sin(a)), Color("7a4a24"))
+		canopy = MeshInstance3D.new()
+		canopy.mesh = st.commit()
+		var cm := StandardMaterial3D.new()
+		cm.vertex_color_use_as_albedo = true
+		cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cm.roughness = 0.9
+		cm.emission_enabled = true          # light shines through the cloth
+		cm.emission = Color(0.16, 0.10, 0.07)
+		canopy.material_override = cm
+		canopy.scale = Vector3.ZERO
+		add_child(canopy)
+	var k := move_toward(canopy.scale.x, 1.0 if open else 0.0, dt * 7)
+	canopy.visible = k > 0.01
+	canopy.scale = Vector3.ONE * maxf(k, 0.001)
+	var hand: Vector3 = hero.parts["farmF"].to_global(hero.o.handF - hero.o.farmF) if hero.human else pos + Vector3(0, 1.3, 0)
+	canopy.position = hand + Vector3(0, 0.62, 0)
+	canopy.rotation = Vector3(0.10 * sin(t * 2.1), t * 0.5, 0.08 * cos(t * 1.7))
+
 
 func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: float) -> void:
 	var fwd := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
@@ -503,18 +588,37 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 				hero.rotation.y = hero.heading
 			Game.play("jump", 0.8)
 	want *= boost
-	var acc := (34.0 if on_ground else 12.0) if riding.is_empty() else (20.0 if on_ground else 8.0)
+	var acc := (34.0 if on_ground else 17.0) if riding.is_empty() else (20.0 if on_ground else 8.0)
 	vel.x = move_toward(vel.x, want.x, acc * dt)
 	vel.z = move_toward(vel.z, want.z, acc * dt)
-	if jump and act in ["", "a1", "a2"] and (on_ground or swim):
-		vel.y = 7.4 * perk("jump", 1.14) if not swim else 4.6
-		on_ground = false
-		act = ""
-		Game.play("jump")
+	air_t = 0.0 if on_ground or swim else air_t + dt
+	jump_t = 0.14 if jump else jump_t - dt            # a jump pressed a moment too early still counts
+	if air_t == 0:
+		air_jumps = 1
+	if jump_t > 0 and act in ["", "a1", "a2"]:
+		if on_ground or swim or (air_t < 0.12 and vel.y <= 0):
+			vel.y = 7.4 * perk("jump", 1.14) if not swim else 4.6
+			on_ground = false
+			air_t = 0.2
+			jump_t = 0
+			act = ""
+			Game.play("jump")
+		elif air_jumps > 0 and riding.is_empty():
+			air_jumps -= 1
+			jump_t = 0
+			vel.y = 7.0 * perk("jump", 1.14)
+			burst(pos + Vector3(0, 0.1, 0), 7, Color(1.6, 1.5, 1.1), 2)
+			Game.play("jump", 1.28)
 	vel.y -= (17.5 if room == "" or id != "maldives" else 7.0) * dt
+	# hold the jump button while falling and the parasol opens
+	gliding = down(KEY_SPACE, "jump") and vel.y < -1.4 and air_t > 0.32 and riding.is_empty() and room == "" and act == "" and not swim and stamina > 1
+	if gliding:
+		vel.y = lerpf(vel.y + 17.5 * dt, -1.9, 1 - exp(-9 * dt))
+		stamina = maxf(0, stamina - dt * 13)
+	open_canopy(gliding, dt)
 	var p := pos + Vector3(vel.x, 0, vel.z) * dt
 	# too steep to climb: slide along instead
-	var h0 := top(pos)
+	var h0 := stand(pos)
 	var nr := slope(p.x, p.z)
 	var decked := h0 > hgt(pos.x, pos.z) + 0.15
 	if room == "" and nr.y < 0.64 and not decked and hgt(p.x, p.z) > pos.y - 0.6 and pos.y > -0.5:
@@ -524,12 +628,17 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			p += dn * into * dt * 1.05
 		p += dn * 2.6 * dt * (0.64 - nr.y) * 4
 	p = push(p, 0.34)
+	if not on_ground and vel.y < 4.0 and dir.length() > 0.3:       # pull yourself up on low walls, crates and stalls
+		var ledge := ledge_at(p + dir.normalized() * 0.55)
+		if ledge > pos.y + 0.05 and ledge < pos.y + 1.25:
+			vel.y = sqrt(35.0 * (ledge - pos.y + 0.30))
+			air_jumps = 1
 	if room == "":
 		p.x = clampf(p.x, -446, 446)
 		p.z = clampf(p.z, -446, 446)
 		if boss_on:
 			p = keep_in(p)
-	var g := top(Vector3(p.x, pos.y, p.z))
+	var g := stand(Vector3(p.x, pos.y, p.z))
 	for r in decks_round:
 		var rr = Vector2(p.x - r[0].x, p.z - r[0].y).length() / r[1]
 		if rr < 1:
@@ -574,7 +683,7 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			hero.stride(0.6)
 			hero.goal[0] = 62
 		elif not on_ground:
-			hero.pose("up" if vel.y > 0 else "fall")
+			hero.pose("glide" if gliding else ("up" if vel.y > 0 else "fall"))
 		elif guard:
 			hero.pose("block")
 			var f = nearest(6)
@@ -676,6 +785,8 @@ const Beast := preload("res://scripts/beast.gd")
 const Boss := preload("res://scripts/boss.gd")
 const Lore := preload("res://scripts/lore.gd")
 const Delve := preload("res://scripts/delve.gd")
+const Halls := preload("res://scripts/halls.gd")
+var halls                      # the calm rooms of a great building
 const Genie := preload("res://scripts/genie.gd")
 const ROOM := Vector3(2000, 60, 0)
 var id := "maldives"
@@ -841,6 +952,13 @@ func _ready() -> void:
 	add_child(delve)
 	delve.setup(self, id)
 	delve.doorway()
+	halls = Halls.new()
+	add_child(halls)
+	if not halls.setup(self):
+		halls.queue_free()
+		halls = null
+	else:
+		halls.welcome()
 	set_stones()
 	genie = Genie.new()
 	genie.g = self
@@ -907,17 +1025,17 @@ func remember() -> void:
 	if leaving or not awake:
 		return
 	var at := checkpoint if boss_on or hp <= 0 else pos
-	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "weapon": weapon, "coins": taken, "room": room != "" and room != "house" and room != "delve" and not boss_on, "delve": room == "delve", "here": coins_here, "falls": fallen, "stage": P.stage}
-	if room == "house":
+	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "weapon": weapon, "coins": taken, "room": room != "" and room != "house" and room != "delve" and room != "hall" and not boss_on, "delve": room == "delve", "here": coins_here, "falls": fallen, "stage": P.stage}
+	if room in ["house", "hall"]:
 		N.x = room_from.x
 		N.y = room_from.y
 		N.z = room_from.z
-		N.yaw = house_yaw
+		N.yaw = house_yaw if room == "house" else halls.door.yaw
 	N.gifts = gifts
 	N.rides = rides.map(func(r): return [r.n.position.x, r.n.position.y, r.n.position.z, r.n.rotation.y])
 	N.riding = rides.find(riding) if not riding.is_empty() and not boss_on and room == "" else -1
 	N.mine = rides.find(mine) if not mine.is_empty() else -1
-	if room != "":
+	if N.room or N.delve:
 		N.door = [room_from.x, room_from.z]
 	if not errand.is_empty():
 		N.errand = {"id": errand.q.f.id, "got": range(errand.things.size()).filter(func(i): return not errand.things[i].visible) if errand.things.size() > 0 else range(errand.got)}
@@ -1335,8 +1453,7 @@ func pause() -> void:
 	remember()
 	hud.big_map = false
 	while pausing:
-		var m := int(Game.data.pic)
-		var a: int = await hud.choose("Your journey is saved at this exact spot.", ["Keep playing", "What do I do?", "Open my diary", "Picture: %s" % (["Automatic", "Best", "Good", "Light", "Fastest"][m + 1]), Game.music_word(), "World map", "Save and go to the title page"], "Paused")
+		var a: int = await hud.choose("Your journey is saved at this exact spot.", ["Keep playing", "What do I do?", "Open my diary", "Settings", "World map", "Save and go to the title page"], "Paused")
 		if a == 0:
 			pausing = false
 		elif a == 1:
@@ -1344,20 +1461,34 @@ func pause() -> void:
 		elif a == 2:
 			await open_diary()
 		elif a == 3:
-			Game.data.pic = m + 1 if m < 3 else -1
-			set_quality()
-			Game.save_game()
-		elif a == 4:
-			Game.switch_music()
+			await settings()
 		else:
 			remember()
 			pausing = false
 			leaving = true
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			Game.data.where = "map" if a == 5 else "place"
+			Game.data.where = "map" if a == 4 else "place"
 			Game.save_game()
-			Game.go("map" if a == 5 else "menu")
+			Game.go("map" if a == 4 else "menu")
 	keys["mouse"] = true
+
+func settings() -> void:
+	while true:
+		var m := int(Game.data.pic)
+		var c := int(Game.data.get("people", 1))
+		var z := int(Game.data.get("turn", 1))
+		var a: int = await hud.choose("Everything can be changed at any time.", ["Done", "Picture: %s" % (["Automatic", "Best", "Good", "Light", "Fastest"][m + 1]), "People in the streets: %s" % (["Few", "Normal", "Many"][c]), "Camera speed: %s" % (["Slow", "Normal", "Fast"][z]), Game.music_word()], "Settings")
+		match a:
+			1:
+				Game.data.pic = m + 1 if m < 3 else -1
+				set_quality()
+			2:
+				Game.data.people = (c + 1) % 3
+			3: Game.data.turn = (z + 1) % 3
+			4: Game.switch_music()
+			_: return
+		Game.save_game()
+
 
 func side_of(p: Vector3) -> String:
 	if Vector2(p.x, p.z).length() < 75:
@@ -1444,7 +1575,9 @@ func aim_goal() -> void:
 	if room == "house":
 		hud.goal = "Inside %s" % inside_name
 		return
-	if room == "delve":
+	if room == "hall":
+		hud.goal = halls.goal()
+	elif room == "delve":
 		hud.goal = delve.goal_text()
 	elif room != "":
 		hud.goal = "%s     Find the hidden weapon" % W0.secret.title if not have("secret") else W0.secret.title
@@ -2299,13 +2432,14 @@ func little_keeper() -> Node3D:
 func crowd(step_t: float) -> void:
 	var beat := Engine.get_process_frames()
 	var idx := 0
+	var see: float = [26.0, 54.0, 74.0][clampi(int(Game.data.people), 0, 2)]
 	for f in folk:
 		idx += 1
 		var dt := step_t
 		var at := Vector2(f.at[0], f.at[1])
 		var d := at.distance_to(Vector2(pos.x, pos.z))
-		if d > 54 or is_night or room != "":
-			if f.n and (d > 64 or is_night):
+		if d > see or is_night or room != "":
+			if f.n and (d > see + 10.0 or is_night):
 				f.n.queue_free()
 				f.n = null
 			elif f.n:
@@ -2855,6 +2989,14 @@ func day_logic(use: bool, dt: float) -> void:
 				use = false
 				enter_room(true)
 		var bed := Vector2(W0.bed[0], W0.bed[1])
+		var sleepy := found_count() == 3 and bed.distance_to(Vector2(pos.x, pos.z)) < 5.0
+		if tip == "" and not sleepy and at_hall():
+			tip = "%s to go inside" % key
+			if use:
+				use = false
+				halls.enter()
+		if halls:
+			halls.near(tip)
 		if bed.distance_to(Vector2(pos.x, pos.z)) < 5.0 and tip == "":
 			tip = "%s to sleep until midnight" % key if found_count() == 3 else "You need all 3 souvenirs before you sleep. The night is dangerous."
 			if use and found_count() == 3:
@@ -3101,6 +3243,13 @@ func take(f: Dictionary) -> void:
 		hud.say("That is all three! Now go to bed at %s. It is %s, close to where you first arrived." % [bed_name(), from_here(Vector3(W0.bed[0], 0, W0.bed[1]))], 9.0)
 
 # ------------------------------------------------------------ the secret place
+
+## The two calm buildings that stand alone (the others share a door with the halls below).
+func at_hall() -> bool:
+	return halls != null and not halls.joined and riding.is_empty() and halls.door.p.distance_to(pos) < 2.6
+
+func on_land(x2: float, z2: float) -> Vector3:
+	return Vector3(x2, top(Vector3(x2, hgt(x2, z2) + 1.5, z2)), z2)
 
 func enter_room(from_exit := false) -> void:
 	busy = true
@@ -3572,6 +3721,9 @@ func white_tex() -> Texture2D:
 
 func list_todo() -> void:
 	var l := []
+	if room == "hall":
+		hud.todo = halls.todo()
+		return
 	if room == "delve":
 		hud.todo = delve.todo_rows()
 		return
@@ -3610,12 +3762,12 @@ func open_help() -> void:
 		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Help 3 people", "lines": ["Look for \"Needs your help\" under a name. Press E to talk.", "Do the small job they ask for.", "They will take you to one hidden souvenir."], "done": helped >= 3})
 		rows.append({"pics": [[hud.icon("i_scroll"), false]], "head": "Read the carved stones", "lines": ["Old stones give you clues. Press E to read one.", "Your diary keeps every clue. Press Tab to open it."], "done": false})
 		rows.append({"pics": [[hud.icon("w_" + Lore.WEAPONS[id][0]), have(Lore.WEAPONS[id][0])], [hud.icon("i_coin"), false], [hud.icon("i_gemc"), false]], "head": "Collect extra things", "lines": ["A weapon makes the night easier.", "Coins buy tickets. Gems buy friends and upgrades.", "Open house doors too. There are coins inside."], "done": weapons_here().size() >= 2})
-		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": ["Go inside %s. The door glows." % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
+		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": [("Go inside %s. Solve the riddle, then climb down the stairs." if halls and halls.joined else "Go inside %s. The door glows.") % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
 		rows.append({"pics": [[hud.icon("i_nightlight"), false]], "head": "Go to bed", "lines": ["First have all 3 souvenirs.", "Then go to %s and press E at the bed." % W0.bed[2], "The night begins!"], "done": false})
 	else:
 		for q in trials:
 			rows.append({"pics": [[hud.icon({"seal": "i_crystal", "fires": "i_torch", "collect": "i_mapbit", "order": "i_orb"}[q.kind]), q.done]], "head": q.name, "lines": {"seal": ["Beat the big guardian first.", "Then stand at the glowing stone.", "Hold E until it breaks."], "fires": ["Find every fire bowl.", "Stand next to it.", "Hold E until it burns."], "collect": ["Find all the shining pieces and walk over them.", "Bring them to the stone table.", "Press E there."], "order": ["Watch which stones light up.", "Step on them in the same order.", "Do it 3 times."]}[q.kind], "done": q.done})
-		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": ["Go inside %s. The door glows." % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
+		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": [("Go inside %s. Solve the riddle, then climb down the stairs." if halls and halls.joined else "Go inside %s. The door glows.") % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
 		var pw: Array = Lore.POWERS[id]
 		rows.append({"pics": [[hud.icon("i_" + pw[0].item), false], [hud.icon("i_" + pw[1].item), false], [hud.icon("i_" + pw[2].item), false]], "head": "Face %s" % Lore.BOSS[W0.boss].name.capitalize(), "lines": ["The way opens after all 3 jobs.", "Keys 1, 2 and 3 use your souvenirs. The right one breaks the armour.", "At the end its heart hides. Only the lost power (R) can break it!"], "done": false})
 		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Stay safe", "lines": ["Left click hits. Right click blocks.", "C rolls away. Q changes your weapon.", "R uses your lost power. T changes it.", "F eats a snack and gives health back."], "done": false})
@@ -3893,7 +4045,12 @@ func night_logic(use: bool, dt: float) -> void:
 		tip = "%s to face %s" % [tapk, Lore.BOSS[W0.boss].name.capitalize()]
 		if use:
 			start_boss()
-	if room == "" and tip == "" and P.secret:
+	if room == "" and tip == "" and not busy and at_hall():
+		tip = "%s to go inside" % tapk
+		if use:
+			use = false
+			halls.enter()
+	elif room == "" and tip == "" and P.secret:
 		for e in [[W0.secret.enter, false], [W0.secret.exit, true]]:
 			if Vector2(e[0][0], e[0][1]).distance_to(Vector2(pos.x, pos.z)) < 3.0:
 				tip = "%s to use the secret way" % tapk
@@ -3968,7 +4125,7 @@ func make_foe(kind: String, at: Vector3) -> Dictionary:
 	var model: String = Lore.MOBS[id].get(kind, Lore.MOBS[id].mob)
 	var S: Dictionary = Lore.STATS[model]
 	var ix: int = Lore.ORDER.find(id)
-	var grow_ := 1.15 + 0.24 * ix
+	var grow_ := 1.24 + 0.24 * ix
 	at.y = top(Vector3(at.x, hgt(at.x, at.z) + 4, at.z)) if room != "delve" else at.y
 	var f := {"n": null, "kind": kind, "model": model, "S": S, "home": at, "p": at, "hp": S.hp * grow_, "max": S.hp * grow_, "big": kind == "big", "mode": "idle", "t": randf() * 3, "to": at, "stun": 0.0, "root": 0.0, "cd": 0.0, "hit": false, "dead": false, "seen": false, "flash": 0.0, "combo": 0, "extra": false, "dir": Vector3.ZERO, "burn": 0.0, "dmg": S.dmg * ((1.15 + 0.11 * ix) if kind == "big" else (1.4 + 0.20 * ix)),
 		"pows": [], "where": "", "grow": 1.0, "shell": 0, "pw_t": randf_range(2.0, 5.0), "marked": 0.0, "ice": 0.0, "kids": 0, "path": PackedVector2Array(), "path_t": 0.0}
@@ -5150,7 +5307,11 @@ func _process(raw: float) -> void:
 		save_t = 0.0
 		remember()
 	if tap(KEY_M, "map"):
-		hud.big_map = not hud.big_map
+		if room != "":
+			hud.big_map = false
+			hud.say("The map is for outside. Go through the door first.", 2.6)
+		else:
+			hud.big_map = not hud.big_map
 	if tap(KEY_F, "snack") and fighting() and not busy:
 		eat()
 	hud.wishes = genie.left() if genie.ready_() else -1
@@ -5192,6 +5353,8 @@ func _process(raw: float) -> void:
 		boss.idle(dt)
 	if room == "house":
 		house_logic(use, dt)
+	elif room == "hall":
+		halls.tick(use, dt)
 	elif room == "delve":
 		delve.logic(use, dt)
 	elif room != "":
@@ -5205,10 +5368,13 @@ func _process(raw: float) -> void:
 	if room == "" and not busy and not boss_on:
 		watch_stones(dt)
 		if delve.way_out.p.distance_to(pos) < 2.6 and hud.hint == "":
-			hud.hint = "%s to go inside: %s" % ["Tap Use" if hud.touch else "Press E", delve.door[3]]
+			hud.hint = "%s to go inside: %s" % ["Tap Use" if hud.touch else "Press E", delve.door[3] if not (halls and halls.joined) else String(halls.plan.tag).trim_prefix("Inside ")]
 			if use:
 				hud.hint = ""
-				delve.enter()
+				if halls and halls.joined:
+					halls.enter()
+				else:
+					delve.enter()
 	relic_things(dt)
 	ride_logic(use, dt)
 	charm_logic(dt)
@@ -5226,6 +5392,11 @@ func _process(raw: float) -> void:
 		env.ambient_light_color = Color("fff0dc")
 		env.ambient_light_energy = 0.52
 		env.fog_density = 0.0
+	elif room == "hall":
+		env.ambient_light_color = Color(halls.plan.light)
+		env.ambient_light_energy = halls.plan.glow
+		env.fog_light_color = Color(halls.plan.fog)
+		env.fog_density = halls.plan.mist
 	elif room == "delve":
 		env.ambient_light_color = Color(Lore.HALLS[id][8])
 		env.ambient_light_energy = 0.70
@@ -5383,7 +5554,7 @@ func draw_overlay() -> void:
 	if hud.bars > 0.3:
 		return
 	var gold := Color("d9b46a")
-	if not busy and room in ["", "house"] and not boss_on:
+	if not busy and room in ["", "house", "hall"] and not boss_on:
 		name_tags(o)
 	for q in numbers:
 		if cam.is_position_behind(q[0]):
@@ -5409,6 +5580,8 @@ func draw_overlay() -> void:
 		var c := Vector2(s.x / 2, s.y * 0.72 if not fighting() else s.y - 138)
 		o.draw_rect(Rect2(c - Vector2(82, 3), Vector2(164, 9)), Color(0.02, 0.03, 0.07, 0.7))
 		o.draw_rect(Rect2(c - Vector2(80, 1), Vector2(160 * stamina / 100, 5)), Color("a7e05a") if stamina > 25 else Color("ff8a4c"))
+	if room == "hall":
+		halls.draw_plan(o)
 	if room != "":
 		return
 	var big: bool = hud.big_map
@@ -5481,7 +5654,7 @@ func frame_pen(o: Control, q: Rect2, bg: Color, edge: Color, rad: int, w: int) -
 ## Names float over people as you come near.
 func name_tags(o: Control) -> void:
 	var l := []
-	if room == "house":
+	if room in ["house", "hall"]:
 		if host:
 			l.append([host, host_name, "", 0.0])
 	elif not is_night:

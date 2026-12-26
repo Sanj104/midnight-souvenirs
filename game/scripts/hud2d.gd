@@ -43,6 +43,10 @@ var powers := []
 var locked := [false, false, false]
 var relic := {}               # the lost power in use: name, colour, picture
 var relic_cool := 0.0
+var plan_low := 0.0
+var zoom := 0.0
+var pinch_id := -1
+var pinch := [Vector2.ZERO, Vector2.ZERO]
 var wishes := -1              # wishes left in the lamp, -1 when there is no lamp
 var boss_name := ""
 var weapon := ""
@@ -799,16 +803,29 @@ func _input(e: InputEvent) -> void:
 				stick_id = e.index
 				stick_from = e.position
 			else:
-				look_id = e.index
+				if look_id >= 0 and pinch_id < 0:
+					pinch_id = e.index
+					pinch[1] = e.position
+				else:
+					look_id = e.index
+					pinch[0] = e.position
 		else:
 			held.erase(e.index)
 			if e.index == stick_id:
 				stick_id = -1
 				stick = Vector2.ZERO
-			if e.index == look_id:
+			if e.index == look_id or e.index == pinch_id:
 				look_id = -1
+				pinch_id = -1
+	elif e is InputEventScreenDrag and e.index in [look_id, pinch_id] and pinch_id >= 0:      # two fingers: zoom
+		var was: float = pinch[0].distance_to(pinch[1])
+		pinch[0 if e.index == look_id else 1] = e.position
+		zoom -= log(maxf(pinch[0].distance_to(pinch[1]), 20.0) / maxf(was, 20.0)) * 1.2
 	elif e is InputEventScreenDrag and e.index == look_id:
 		look += e.relative
+		pinch[0] = e.position
+	elif e is InputEventMouseButton and e.pressed and not asking and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		zoom += 0.12 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -0.12
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look += e.relative
 	elif e is InputEventScreenDrag and e.index == stick_id:

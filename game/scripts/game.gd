@@ -1,6 +1,7 @@
 extends Node
 ## Shared by every scene: saved progress, coins and gems, sounds, scene changes.
-const SAVE_PATH := "user://journey.json"
+const SAVE_PATH := "user://journey_main.json"
+const OLD_SAVE := "user://journey.json"      # shared with the second version of the game: only read once
 
 var data := {}
 var sfx := {}
@@ -48,7 +49,7 @@ func music_word() -> String:
 func reset() -> void:
 	var quiet: bool = data.get("no_music", false)
 	data = {"started": false, "place": "maldives", "coins": 0, "gems": 0, "hero": "kai", "heroes": ["kai", "mira"], "name": "Kai",
-		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "relics": [], "relic": "", "stones": {"life": 0, "might": 0, "spirit": 0}, "met": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "no_music": quiet}
+		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "relics": [], "relic": "", "stones": {"life": 0, "might": 0, "spirit": 0}, "met": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "people": 1, "turn": 1, "pic": -1, "pic_auto": 0, "no_music": quiet}
 
 ## Progress in one place: what was found, which trials are done, best stars.
 func place_data(id: String) -> Dictionary:
@@ -83,9 +84,10 @@ func save_game() -> void:
 		f.store_string(JSON.stringify(data))
 
 func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var from := SAVE_PATH if FileAccess.file_exists(SAVE_PATH) else OLD_SAVE
+	if not FileAccess.file_exists(from):
 		return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var d = JSON.parse_string(FileAccess.get_file_as_string(from))
 	if d is Dictionary:
 		for k in d:
 			if data.has(k):

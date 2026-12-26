@@ -653,7 +653,7 @@ func make_monsters(L: Dictionary) -> void:
 				f.pows = Lore.GUARDS[id][1].duplicate()
 				f.boss = true
 				f.grow = 1.22
-				f.max *= 1.4 + 0.035 * ix
+				f.max *= (1.4 + 0.035 * ix) * (0.7 if id == "baghdad" else 1.0)
 				f.hp = f.max
 				f.shell = 3
 				guard = f
@@ -677,6 +677,12 @@ func enter(back := Vector3.INF) -> void:
 	if not built:
 		await g.get_tree().process_frame
 		build()
+	if g.halls and g.room == "hall":
+		g.halls.inside = false
+		g.halls.visible = false
+		if g.host:
+			g.host.queue_free()
+			g.host = null
 	g.room_from = way_out.p
 	g.room = "delve"
 	g.pos = start if back == Vector3.INF else back
@@ -704,6 +710,9 @@ func leave() -> void:
 	Game.play("rumble", 1.4)
 	await Game.fade_to(1.0, 0.4)
 	calm()
+	if g.halls and g.halls.joined:
+		await g.halls.enter(true)
+		return
 	g.room = ""
 	g.pos = way_out.p
 	g.vel = Vector3.ZERO
@@ -791,6 +800,9 @@ func logic(use: bool, dt: float) -> void:
 				q.nodes[i].position = q.at[i] - Vector3(0, 4.2 * smoothstep(0, 1, q.k), 0)
 				if q.k >= 1.0:
 					q.nodes[i].hide()
+	if g.pos.y > AT.y + TALL - 1.9 and g.vel.y > 0:      # the ceiling
+		g.pos.y = AT.y + TALL - 1.9
+		g.vel.y = 0
 	traps(dt, ix)
 	# coins, gems and jars
 	for i in range(coins.size() - 1, -1, -1):
