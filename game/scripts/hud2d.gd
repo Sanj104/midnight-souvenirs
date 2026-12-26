@@ -39,6 +39,7 @@ var held := {}
 var look := Vector2.ZERO
 var look_id := -1
 var big_map := false
+var plan_low := 0.0             # inside a great building: where the floor plan ends
 var map_tap := Vector2(-1, -1)
 var zoom := 0.0
 var pinch_id := -1
@@ -193,7 +194,7 @@ func pads() -> Dictionary:
 	var s := paint.size
 	var d := {"jump": [Vector2(s.x - 70, s.y - 150), 44, "Jump"], "hit": [Vector2(s.x - 165, s.y - 90), 54, "Strike"], "roll": [Vector2(s.x - 280, s.y - 62), 40, "Roll"], "block": [Vector2(s.x - 62, s.y - 52), 38, "Block"], "use": [Vector2(s.x - 280, s.y - 148), 36, "Use"]}
 	# under the round map, which steps down for the boss bar; and under the coins, which sit lower at night
-	var my := 224.0 + (54.0 if show_boss > 0 else 0.0)
+	var my := maxf(224.0 + (54.0 if show_boss > 0 else 0.0), plan_low)
 	var ly := 172.0 if show_play < 0.5 else 188.0
 	d["map"] = [Vector2(s.x - 72, my), 32, "Map"]
 	d["esc"] = [Vector2(50, ly), 32, "Menu"]

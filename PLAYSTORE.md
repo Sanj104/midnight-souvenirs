@@ -37,7 +37,7 @@ The engine files already follow Google's 16 KB memory page rule (checked on 26 D
 1. Start with *Internal testing* and install the game from the Play Store on your own phones.
 2. A personal account opened after 13 November 2023 needs a *closed test* with at least **12 testers for 14 days in a row**
    before Google lets you publish for everyone. Ask friends early.
-3. Pictures for the store page are in `store/`.
+3. Pictures for the store page are in `store/`. Google takes up to 8 phone pictures, so choose your favourites.
 
 Official pages:
 - Target level: https://support.google.com/googleplay/android-developer/answer/11926878

@@ -27,6 +27,20 @@ func _ready() -> void:
 				await S.warm(0.0, 1.0)
 				for i in 12:
 					await get_tree().process_frame
+			if S.halls:                    # step into the great building as well
+				S.pos = S.halls.door.p
+				await S.halls.enter()
+				for pic in [3, 1, 0]:
+					note(str(pic))
+					Game.data.pic = pic
+					S.set_quality()
+					for q in S.halls.rooms:
+						S.pos = S.halls.AT + Vector3((q.x0 + q.x1) / 2, q.hi + 0.3, (q.z0 + q.z1) / 2)
+						for i in 4:
+							await get_tree().process_frame
+				S.halls.leave()
+				while S.busy:
+					await get_tree().process_frame
 			if night:
 				note("0")
 				Game.data.pic = 0

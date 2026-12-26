@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bj0fcrg71guv3"
+path="res://.godot/imported/goldscreen.jpg-5cd1c8fd1dc24c624b4eadaf4e06fcb3.image"
+
+[deps]
+
+source_file="res://world/goldscreen.jpg"
+dest_files=["res://.godot/imported/goldscreen.jpg-5cd1c8fd1dc24c624b4eadaf4e06fcb3.image"]
+
+[params]
+

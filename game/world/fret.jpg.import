@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://clclrs68kojn5"
+path="res://.godot/imported/fret.jpg-09a05fbc1de6233a1897e868d3f50a8a.image"
+
+[deps]
+
+source_file="res://world/fret.jpg"
+dest_files=["res://.godot/imported/fret.jpg-09a05fbc1de6233a1897e868d3f50a8a.image"]
+
+[params]
+

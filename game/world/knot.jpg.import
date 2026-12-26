@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b6vqo7chmxl8j"
+path="res://.godot/imported/knot.jpg-838fa1486f1c547cadfa14b737c3d1cd.image"
+
+[deps]
+
+source_file="res://world/knot.jpg"
+dest_files=["res://.godot/imported/knot.jpg-838fa1486f1c547cadfa14b737c3d1cd.image"]
+
+[params]
+

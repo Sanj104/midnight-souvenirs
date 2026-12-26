@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cs47dpl3vabo3"
+path="res://.godot/imported/panel.jpg-fbd3566429390bc12f8239d75ca9de55.image"
+
+[deps]
+
+source_file="res://world/panel.jpg"
+dest_files=["res://.godot/imported/panel.jpg-fbd3566429390bc12f8239d75ca9de55.image"]
+
+[params]
+

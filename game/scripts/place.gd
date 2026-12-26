@@ -413,7 +413,7 @@ func orbit(dt: float, snap := false) -> void:
 	var right := fwd.cross(Vector3.UP)
 	var eye := pos + Vector3(0, 1.22 if hero.human else 1.52, 0) + right * 0.34
 	var back := (-fwd * cos(cam_pitch) + Vector3(0, sin(cam_pitch), 0))
-	var dist := cam_dist * (0.62 if room == "house" else 1.0) + (1.2 if is_night else 0.0) * danger + (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)
+	var dist := cam_dist * (0.62 if room == "house" else (0.78 if room == "hall" else 1.0)) + (1.2 if is_night else 0.0) * danger + (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)
 	see_k = move_toward(see_k, 1.0 if room == "" else 0.0, dt * 3)
 	RenderingServer.global_shader_parameter_set("hero_g", Vector4(pos.x, pos.y + 1.0, pos.z, see_k))
 	for i in 12:
@@ -426,6 +426,8 @@ func orbit(dt: float, snap := false) -> void:
 		want.y = maxf(want.y, maxf(hgt(want.x, want.z), 0.0) + 0.3)
 	if room == "house":
 		want.y = minf(want.y, home_at.y + 2.75)
+	elif room == "hall":
+		want.y = minf(want.y, halls.ceiling_at(want) - 0.45)
 	cam_at = want if snap else cam_at.lerp(want, 1 - exp(-16 * dt))
 	cam.position = cam_at
 	cam.look_at(eye + fwd * 1.5 * cos(cam_pitch))
@@ -846,6 +848,8 @@ var todo_t := 0.0
 var was_locked := false
 const Rides := preload("res://scripts/rides.gd")
 const Guide := preload("res://scripts/guide.gd")
+const Halls := preload("res://scripts/halls.gd")
+var halls            # the great building of this place that you can walk into, or null
 var guide: Node3D
 var rides := []                # bicycles and scooters standing around
 var riding := {}               # the one you sit on
@@ -987,6 +991,11 @@ func _ready() -> void:
 	await step_done("land", 0.12)
 	await load_kits()
 	await step_done("kits", 0.66)
+	halls = Halls.new()
+	add_child(halls)
+	if not halls.setup(self):
+		halls.queue_free()
+		halls = null
 	make_nav()
 	await step_done("nav", 0.70)
 	await grow()
@@ -1031,6 +1040,8 @@ func _ready() -> void:
 	guide = Guide.new()
 	add_child(guide)
 	guide.setup(self)
+	if halls:
+		halls.welcome()
 	clocked("hud")          # no picture may be drawn between here and warm()
 	make_doors()
 	place_rides()
@@ -1089,17 +1100,17 @@ func remember() -> void:
 	if leaving or not awake:
 		return
 	var at := checkpoint if boss_on or hp <= 0 else pos
-	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "weapon": weapon, "coins": taken, "room": room != "" and room != "house" and not boss_on, "here": coins_here, "falls": fallen, "stage": P.stage}
-	if room == "house":
+	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "weapon": weapon, "coins": taken, "room": not room in ["", "house", "hall"] and not boss_on, "here": coins_here, "falls": fallen, "stage": P.stage}
+	if room in ["house", "hall"]:
 		N.x = room_from.x
 		N.y = room_from.y
 		N.z = room_from.z
-		N.yaw = house_yaw
+		N.yaw = house_yaw if room == "house" else halls.door.yaw
 	N.gifts = gifts
 	N.rides = rides.map(func(r): return [r.n.position.x, r.n.position.y, r.n.position.z, r.n.rotation.y])
 	N.riding = rides.find(riding) if not riding.is_empty() and not boss_on and room == "" else -1
 	N.mine = rides.find(mine) if not mine.is_empty() else -1
-	if room != "":
+	if N.room:
 		N.door = [room_from.x, room_from.z]
 	if not errand.is_empty():
 		N.errand = {"id": errand.q.f.id, "got": range(errand.things.size()).filter(func(i): return not errand.things[i].visible) if errand.things.size() > 0 else range(errand.got)}
@@ -1562,6 +1573,8 @@ func gossip() -> String:
 		var q: Dictionary = l[0 if l.size() == 1 or randf() < 0.65 else 1]
 		if q.g.type == "stone":
 			return "There is an old carved stone %s. They say it remembers things." % from_here(q.p)
+		if halls and not P.hall.seen and randf() < 0.35:
+			return "Have you been inside %s yet? The door is open. It is %s." % [halls.spoken(), from_here(halls.door.p)]
 		return "Looking for something special? Ask %s, %s." % [q.g.who, from_here(q.p)]
 	if not P.secret:
 		return "Have you heard the story about %s? I never dared to go in." % W0.secret.hint
@@ -1593,6 +1606,10 @@ func open_diary() -> void:
 				text += " It is %s." % side_of(q.p)
 			rows.append({"pic": hud.icon({"seal": "i_crystal", "fires": "i_torch", "collect": "i_mapbit", "order": "i_orb"}[q.kind]), "head": q.name, "text": "Done!" if q.done else text, "done": q.done, "known": true})
 		rows.append({"pic": hud.icon("i_nightlight"), "head": Lore.BOSS[W0.boss].name.capitalize(), "text": "It waits %s. %s" % [side_of(Vector3(W0.arena[0], 0, W0.arena[1])), "The way is open." if trials_left() == 0 else "The way opens when all 3 trials are done."], "done": false, "known": trials_left() == 0})
+	if halls:
+		var H: Dictionary = P.hall
+		var where := from_here(halls.door.p) if room == "" else "right where you are"
+		rows.append({"pic": hud.icon(halls.plan.riddle.icon), "head": halls.plan.title.capitalize(), "text": "You found the treasure in here." if H.prize else "You can go inside this building. It is %s.%s" % [where, "" if not H.open else " The last door is open!"], "done": H.prize, "known": true})
 	rows.append({"pic": hud.icon("w_" + W0.secret.item), "head": W0.secret.name if have("secret") else "A secret", "text": "The secret weapon of this place." if have("secret") else "People whisper about %s." % W0.secret.hint, "done": have("secret"), "known": false})
 	await hud.diary("%s: my diary" % String(W0.name).capitalize(), rows)
 
@@ -1613,6 +1630,9 @@ func aim_goal() -> void:
 	list_todo()
 	if room == "house":
 		hud.goal = "Inside %s" % inside_name
+		return
+	if room == "hall":
+		hud.goal = halls.goal()
 		return
 	if room != "":
 		hud.goal = "%s     Find the hidden weapon" % W0.secret.title if not have("secret") else W0.secret.title
@@ -3015,8 +3035,16 @@ func day_logic(use: bool, dt: float) -> void:
 					enter_house(d)
 				break
 	if room == "" and not busy:
+		var sleepy := found_count() == 3 and Vector2(W0.bed[0], W0.bed[1]).distance_to(Vector2(pos.x, pos.z)) < 5.0
+		if tip == "" and not sleepy and at_hall():
+			tip = "%s to go inside" % key
+			if use:
+				use = false
+				halls.enter()
+		if halls:
+			halls.near(tip)
 		var e := Vector2(W0.secret.enter[0], W0.secret.enter[1])
-		if e.distance_to(Vector2(pos.x, pos.z)) < 3.2:
+		if e.distance_to(Vector2(pos.x, pos.z)) < 3.2 and not secret_in_hall():
 			tip = "%s to step through" % key
 			if use:
 				use = false
@@ -3034,6 +3062,13 @@ func day_logic(use: bool, dt: float) -> void:
 				use = false
 				fall_asleep()
 	hud.hint = tip if not busy else ""
+
+func at_hall() -> bool:
+	return halls != null and riding.is_empty() and halls.door.p.distance_to(pos) < 2.6
+
+## In Egypt the hidden room lies behind the king's room, not behind a door of its own.
+func secret_in_hall() -> bool:
+	return id == "egypt"
 
 func ask_guide(q: Dictionary) -> void:
 	busy = true
@@ -3380,6 +3415,8 @@ func make_doors() -> void:
 		var p: Array = W0.place[i]
 		if not p[0] in HOMES or not kit.has(p[0]):
 			continue
+		if halls and halls.door.p.distance_to(Vector3(p[1], halls.door.p.y, p[3])) < 9.0 and p[0] == "homehouse":
+			continue      # your own house is one of the great buildings
 		var K: Dictionary = kit[p[0]]
 		if K.solid.is_empty() or K.solid[0][0] != "box":
 			continue
@@ -3397,6 +3434,13 @@ func make_doors() -> void:
 		if best != Vector3.INF:
 			doors.append({"p": best, "yaw": p[4], "i": i, "kind": p[0], "v": r.randi() % 3})
 
+func host_of(d: Dictionary) -> String:
+	var F: Dictionary = Lore.NAMES[id]
+	return F.f[(d.i / 2) % F.f.size()] if d.i % 2 == 0 else F.m[(d.i / 2) % F.m.size()]
+
+func house_name(d: Dictionary) -> String:
+	return "%s's %s" % [host_of(d), "shop" if String(d.kind).begins_with("shop") else "house"]
+
 func enter_house(d: Dictionary) -> void:
 	busy = true
 	hud.hint = ""
@@ -3410,10 +3454,9 @@ func enter_house(d: Dictionary) -> void:
 		built[d.v] = true
 		build_home(d.v)
 	room = "house"
-	var F: Dictionary = Lore.NAMES[id]
 	var women: bool = d.i % 2 == 0
-	host_name = F.f[(d.i * 3 + 1) % F.f.size()] if women else F.m[(d.i * 5 + 2) % F.m.size()]
-	inside_name = "%s's house" % host_name if not String(d.kind).begins_with("shop") else "%s's shop" % host_name
+	host_name = host_of(d)
+	inside_name = house_name(d)
 	pos = home_at + Vector3(0, 0.05, 2.0)
 	vel = Vector3.ZERO
 	cam_yaw = PI
@@ -3737,6 +3780,9 @@ func list_todo() -> void:
 	if boss_on or finds.is_empty():
 		hud.todo = []
 		return
+	if room == "hall":
+		hud.todo = halls.todo()
+		return
 	if not is_night:
 		for f in finds:
 			if f.slot < 3:
@@ -3744,6 +3790,8 @@ func list_todo() -> void:
 		var helped := guides.filter(func(q): return q.g.type != "stone" and (q.f.told or have(q.f.id))).size()
 		l.append([hud.icon("i_teddy"), "Help people  %d / %d" % [helped, guides.filter(func(q): return q.g.type != "stone").size()], helped >= 3])
 		l.append([hud.icon("w_" + Lore.WEAPONS[id][0]), "Weapons  %d" % weapons_here().size(), weapons_here().size() >= 2])
+		if halls:
+			l.append([hud.icon(halls.plan.riddle.icon), halls.plan.tag, P.hall.prize])
 		l.append([hud.icon("i_nightlight"), "Sleep", false])
 	else:
 		for q in trials:
@@ -3764,6 +3812,8 @@ func open_help() -> void:
 		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "2.  Help 3 people", "text": "Find \"Needs your help\" under a name. Do the small job, and that person shows you one hidden thing.", "done": false, "known": true})
 		rows.append({"pics": [[hud.icon("i_scroll"), false]], "head": "3.  Read the old carved stones", "text": "They give clues. Your diary keeps every clue. %s to read it." % by("Tap Diary", "Press Tab"), "done": false, "known": true})
 		rows.append({"pics": [[hud.icon("w_" + Lore.WEAPONS[id][0]), have(Lore.WEAPONS[id][0])], [hud.icon("i_coin"), false], [hud.icon("i_gemc"), false]], "head": "4.  Collect extra things", "text": "Weapons help at night. Coins buy tickets. Walk into houses too: there are coins inside.", "done": false, "known": true})
+		if halls:
+			rows.append({"pics": [[hud.icon(halls.plan.riddle.icon), P.hall.prize]], "head": "Go inside!", "text": "The door of %s is open. It is the red mark on your map. Solve the riddle in there and find the treasure. You can walk into most houses, too." % halls.spoken(), "done": P.hall.prize, "known": true})
 		rows.append({"pics": [[hud.icon("i_nightlight"), false]], "head": "5.  Go to bed", "text": "With all 3 souvenirs, sleep at %s. Then the night begins." % W0.bed[2], "done": false, "known": true})
 	else:
 		var n := 1
@@ -4030,14 +4080,21 @@ func night_logic(use: bool, dt: float) -> void:
 		tip = "%s to face %s" % [tapk, Lore.BOSS[W0.boss].name.capitalize()]
 		if use:
 			start_boss()
-	if room == "" and tip == "" and P.secret:
+	if room == "" and tip == "" and not busy and at_hall():
+		tip = "%s to go inside" % tapk
+		if use:
+			use = false
+			halls.enter()
+	elif room == "" and tip == "" and P.secret:
 		for e in [[W0.secret.enter, false], [W0.secret.exit, true]]:
+			if secret_in_hall() and not e[1]:
+				continue
 			if Vector2(e[0][0], e[0][1]).distance_to(Vector2(pos.x, pos.z)) < 3.0:
 				tip = "%s to use the secret way" % tapk
 				if use:
 					use = false
 					enter_room(e[1])
-	elif room == "" and tip == "" and Vector2(W0.secret.enter[0], W0.secret.enter[1]).distance_to(Vector2(pos.x, pos.z)) < 3.2:
+	elif room == "" and tip == "" and not secret_in_hall() and Vector2(W0.secret.enter[0], W0.secret.enter[1]).distance_to(Vector2(pos.x, pos.z)) < 3.2:
 		tip = "%s to step through" % tapk
 		if use:
 			enter_room()
@@ -4905,7 +4962,10 @@ func _process(raw: float) -> void:
 		save_t = 0.0
 		remember()
 	if tap(KEY_M, "map"):
-		show_map(not hud.big_map)
+		if room == "":
+			show_map(not hud.big_map)
+		else:
+			hud.say("The little plan in the corner shows you every room." if room == "hall" else "The map is for outside. Go through the door first.", 2.8)
 	if hud.big_map and hud.map_tap.x >= 0:
 		pick_on_map(hud.map_tap)
 	hud.map_tap = Vector2(-1, -1)
@@ -4949,6 +5009,8 @@ func _process(raw: float) -> void:
 		boss.idle(dt)
 	if room == "house":
 		house_logic(use, dt)
+	elif room == "hall":
+		halls.tick(use, dt)
 	elif room != "":
 		room_logic(use, dt)
 	elif is_night:
@@ -4973,6 +5035,11 @@ func _process(raw: float) -> void:
 		env.ambient_light_color = Color("fff0dc")
 		env.ambient_light_energy = 0.52
 		env.fog_density = 0.0
+	elif room == "hall":
+		env.ambient_light_color = Color(halls.plan.light)
+		env.ambient_light_energy = halls.plan.glow
+		env.fog_light_color = Color(halls.plan.fog)
+		env.fog_density = halls.plan.mist
 	elif room != "":
 		env.ambient_light_color = Color(Lore.ROOMS[id].light)
 		env.ambient_light_energy = 0.75
@@ -5125,7 +5192,7 @@ func draw_overlay() -> void:
 	if hud.bars > 0.3:
 		return
 	var gold := Color("d9b46a")
-	if not busy and room in ["", "house"] and not boss_on:
+	if not busy and room in ["", "house", "hall"] and not boss_on:
 		name_tags(o)
 	for q in numbers:
 		if cam.is_position_behind(q[0]):
@@ -5144,6 +5211,9 @@ func draw_overlay() -> void:
 		var c := Vector2(s.x / 2, s.y * 0.72 if not is_night else s.y - 138)
 		o.draw_rect(Rect2(c - Vector2(82, 3), Vector2(164, 9)), Color(0.02, 0.03, 0.07, 0.7))
 		o.draw_rect(Rect2(c - Vector2(80, 1), Vector2(160 * stamina / 100, 5)), Color("a7e05a") if stamina > 25 else Color("ff8a4c"))
+	hud.plan_low = 0.0
+	if room == "hall":
+		halls.draw_plan(o)
 	if room != "":
 		return
 	var big: bool = hud.big_map
@@ -5215,6 +5285,24 @@ func draw_overlay() -> void:
 	if big:
 		o.draw_string_outline(hud.spectral, at + Vector2(-R, R - 14), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, 6, Color("f6e6c2"))
 		o.draw_string(hud.spectral, at + Vector2(-R, R - 14), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, Color("3b2a1e"))
+	if halls:
+		if big and not is_night:
+			for d in doors:
+				Look.dot(o, to.call(d.p), 3.0, Color("fff5dc"))
+		var dm := to.call(halls.door.p) as Vector2
+		Look.dot(o, dm, 11 * hz, Color("8a2f24") if not P.hall.prize else Color("2f7a4a"))
+		o.draw_arc(dm, 11 * hz, 0, TAU, 24, Color("ffe3a6"), 2, true)
+		var arch := PackedVector2Array([dm + Vector2(-4.5, 6) * hz])
+		for i in 7:
+			arch.append(dm + Vector2(-4.5 * cos(PI * i / 6), -1.5 - 4.5 * sin(PI * i / 6)) * hz)
+		arch.append(dm + Vector2(4.5, 6) * hz)
+		o.draw_colored_polygon(arch, Color("fff5dc"))
+		o.draw_line(dm + Vector2(0, -5.5) * hz, dm + Vector2(0, 6) * hz, Color("8a2f24"), 1.5)
+		if big:
+			var tag: String = halls.plan.tag
+			var tw2: float = hud.cinzel.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24
+			frame_pen(o, Rect2(dm + Vector2(-tw2 / 2, -44), Vector2(tw2, 24)), Color("8a2f24"), Color("ffe3a6"), 12, 2)
+			o.draw_string(hud.cinzel, dm + Vector2(-tw2 / 2, -26), tag, HORIZONTAL_ALIGNMENT_CENTER, tw2, 15, Color.WHITE)
 	var h := to.call(pos) as Vector2
 	var a := Vector2(sin(cam_yaw), cos(cam_yaw))
 	var z := 1.0 if not big else 1.5 + 0.12 * sin(t * 4)
@@ -5236,10 +5324,39 @@ func frame_pen(o: Control, q: Rect2, bg: Color, edge: Color, rad: int, w: int) -
 	b.set_corner_radius_all(rad)
 	o.draw_style_box(b, q)
 
+## The big door is announced from far away, the door of an ordinary house when you stand near it.
+func door_tags(o: Control) -> void:
+	if halls:
+		var d: float = halls.door.p.distance_to(pos)
+		var far := 75.0 if not is_night else 30.0
+		door_tag(o, halls.door.p + Vector3(0, 3.5 + d * 0.03, 0), halls.plan.tag, "Go inside" if not P.hall.prize else "Explored", clampf((far - d) / 12.0, 0, 1), Color("8a2f24"))
+	if is_night:
+		return
+	var best = null
+	var bd := 7.5
+	for q in doors:
+		var d: float = q.p.distance_to(pos)
+		if d < bd:
+			bd = d
+			best = q
+	if best:
+		door_tag(o, best.p + Vector3(0, 2.75, 0), house_name(best), "Go inside", clampf((7.5 - bd) / 2.0, 0, 1), Color("2f6a8a"))
+
+func door_tag(o: Control, at: Vector3, head: String, sub: String, al: float, tone: Color) -> void:
+	if al < 0.02 or cam.is_position_behind(at):
+		return
+	var c := cam.unproject_position(at)
+	var w: float = hud.cinzel.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 30
+	frame_pen(o, Rect2(c - Vector2(w / 2, 30), Vector2(w, 30)), Color(tone, 0.92 * al), Color(1, 0.96, 0.84, al), 14, 2)
+	o.draw_string(hud.cinzel, c - Vector2(w / 2, 9), head, HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color(1, 1, 1, al))
+	var w2: float = hud.spectral.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 22
+	frame_pen(o, Rect2(c + Vector2(-w2 / 2, 3), Vector2(w2, 22)), Color("ffd23f", al), Color(1, 1, 1, al), 11, 1)
+	o.draw_string(hud.spectral, c + Vector2(-w2 / 2, 19), sub, HORIZONTAL_ALIGNMENT_CENTER, w2, 15, Color(0.23, 0.14, 0.08, al))
+
 ## Names float over people as you come near.
 func name_tags(o: Control) -> void:
 	var l := []
-	if room == "house":
+	if room in ["house", "hall"]:
 		if host:
 			l.append([host, host_name, "", 0.0])
 	elif not is_night:
@@ -5250,6 +5367,8 @@ func name_tags(o: Control) -> void:
 			if q.n and is_instance_valid(q.n) and q.n.visible:
 				var open: bool = not q.f.told and not have(q.f.id)
 				l.append([q.n, q.g.who, ("Needs your help" if errand.is_empty() or errand.q != q else ("Waiting for you" if errand.got < errand.need else "Come and talk to me")) if open else "Your friend", 1.0])
+	if room == "":
+		door_tags(o)
 	for q in l:
 		q.append(q[0].position.distance_to(pos))
 	l = l.filter(func(q): return q[4] < (9.0 if q[2] == "" else 16.0))

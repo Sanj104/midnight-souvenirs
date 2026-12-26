@@ -237,8 +237,19 @@ func whole_day(c0) -> bool:
 		into += 1
 	print("houses entered ", into, " of ", S.doors.size())
 	var e = S.W0.secret
-	if not await walk(Vector3(e.enter[0], 0, e.enter[1]), 1.5): return bad("secret door " + why)
-	if not await use_until(func(): return S.room != "", 12): return bad("secret door will not open")
+	if S.halls: # look into the great building (its rooms have a robot of their own: halls.gd)
+		if not await walk(S.halls.door.p, 1.4): return bad("big door " + why)
+		if not await use_until(func(): return S.room == "hall", 12): return bad("the big door will not open")
+		while S.busy: await step()
+		await step(60)
+	if S.secret_in_hall(): # Egypt: the hidden room lies behind the king's room
+		S.halls.H.open = true; var star = S.halls.spots.filter(func(q): return q.tip.begins_with("step into the painted"))[0]; S.pos = star.p + Vector3(0, .1, 0); await step(6)
+	else:
+		if S.halls:
+			S.halls.leave(); await step(4)
+			while S.busy: await step()
+		if not await walk(Vector3(e.enter[0], 0, e.enter[1]), 1.5): return bad("secret door " + why)
+	if not await use_until(func(): return not S.room in ["", "hall"], 12): return bad("secret door will not open")
 	while S.busy: await step()
 	if not await walk(S.room_chest.p, 2.0, 30): return bad("secret chest " + why)
 	if not await use_until(func(): return S.have("secret"), 12): return bad("secret weapon")

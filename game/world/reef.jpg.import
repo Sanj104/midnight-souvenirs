@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://clngb5iddpoht"
+path="res://.godot/imported/reef.jpg-07e8f04841ee30d55d99ac83e454ddac.image"
+
+[deps]
+
+source_file="res://world/reef.jpg"
+dest_files=["res://.godot/imported/reef.jpg-07e8f04841ee30d55d99ac83e454ddac.image"]
+
+[params]
+

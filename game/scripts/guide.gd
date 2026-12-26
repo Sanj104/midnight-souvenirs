@@ -106,6 +106,9 @@ func next() -> Dictionary:
 ## The menu behind the compass button.
 var asking := false          # the "Where to?" sheet is open
 func open() -> void:
+	if g.room == "hall":
+		in_hall()
+		return
 	if g.room != "" or g.boss_on:
 		g.hud.say("The way out is the door you came in by." if g.room != "" else "No time to get lost now!", 2.6)
 		return
@@ -121,6 +124,9 @@ func open() -> void:
 	if n.get("name", "") != g.W0.bed[2]:
 		opts.append("Show me the way back to %s" % g.W0.bed[2])
 		acts.append(func(): start(home()))
+	if g.halls:
+		opts.append("Show me the way into %s" % g.halls.spoken())
+		acts.append(func(): start({"name": g.halls.spoken(), "p": g.halls.door.p, "near": 3.0}))
 	opts.append("Carry me back to the town")
 	acts.append(func(): carry())
 	opts.append("Open the map")
@@ -132,6 +138,16 @@ func open() -> void:
 	asking = false
 	if a >= 0 and a < acts.size():
 		acts[a].call()
+
+## Inside a great building: what to do here, or straight out.
+func in_hall() -> void:
+	asking = true
+	var a: int = await g.hud.choose("You are inside %s. The green door on the little plan is the way out." % g.halls.spoken(), ["What can I do here?", "Take me outside", "Stay here"], "Where to?")
+	asking = false
+	if a == 0:
+		g.hud.say(g.halls.advice(), 7.0)
+	elif a == 1:
+		g.halls.leave()
 
 func start(q: Dictionary) -> void:
 	goal = q

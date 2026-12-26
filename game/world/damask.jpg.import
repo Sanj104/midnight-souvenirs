@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b21bsh6ob8a7q"
+path="res://.godot/imported/damask.jpg-4c8c4d79b519a64992b2b02b893247b9.image"
+
+[deps]
+
+source_file="res://world/damask.jpg"
+dest_files=["res://.godot/imported/damask.jpg-4c8c4d79b519a64992b2b02b893247b9.image"]
+
+[params]
+

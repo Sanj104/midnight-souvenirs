@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cuabfgs1ne3xc"
+path="res://.godot/imported/starceil.jpg-b663eab5ebc1599ebd53f538d1b1362d.image"
+
+[deps]
+
+source_file="res://world/starceil.jpg"
+dest_files=["res://.godot/imported/starceil.jpg-b663eab5ebc1599ebd53f538d1b1362d.image"]
+
+[params]
+

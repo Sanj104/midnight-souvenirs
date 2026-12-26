@@ -11,6 +11,7 @@ func _initialize():
 	for f in S.guides: spots.append(["guide", f.p])
 	for f in S.trials: spots.append(["trial", f.p])
 	spots.append(["secret in", Vector3(S.W0.secret.enter[0], 0, S.W0.secret.enter[1])]); spots.append(["secret out", Vector3(S.W0.secret.exit[0], 0, S.W0.secret.exit[1])])
+	if S.halls: spots.append(["big door", S.halls.door.p])
 	var t1 = Time.get_ticks_usec(); S.fit_nav(); print("W ", a[0], " marking takes ", (Time.get_ticks_usec() - t1) / 1000, " ms")
 	var hits = {}; var n = 0; var hurt = 0; var cut = {}
 	for i in spots.size():
