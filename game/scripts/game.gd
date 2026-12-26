@@ -1,6 +1,8 @@
 extends Node
 ## Shared by every scene: saved progress, coins and gems, sounds, scene changes.
-const SAVE_PATH := "user://journey_main.json"
+const MAIN_SAVE := "user://journey_main.json"
+const TEST_SAVE := "user://journey_test.json"      # the test page has its own save, the real journey is never touched
+var testing := false      # opened with ?test : every level is open
 const OLD_SAVE := "user://journey.json"      # shared with the second version of the game: only read once
 
 var data := {}
@@ -13,6 +15,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a in ["light1", "light2"]:
 			light = int(a.right(1))
+		elif a == "test":
+			testing = true
 		elif a == "collect":
 			add_child.call_deferred(load("res://scripts/tour.gd").new())
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
@@ -81,17 +85,43 @@ func replay(id: String) -> void:
 		p.delve.got = p.delve.got.filter(func(q): return q in ["relic", "stone"])
 	p.erase("now")
 
+## Test page: open one level directly, with everything you need for it. 0 day, 1 night, 2 boss.
+func jump_to(id: String, stage: int) -> void:
+	var p := place_data(id)
+	var L := preload("res://scripts/lore.gd")
+	replay(id)
+	p.stage = stage
+	p.gems = []
+	p.erase("hall")
+	p.delve = {"open": [], "got": [], "dead": []}
+	p.tries = 0
+	data.relics.erase(id)
+	if data.relic == id:
+		data.relic = data.relics[-1] if data.relics.size() > 0 else ""
+	if stage > 0:
+		for f in JSON.parse_string(FileAccess.get_file_as_string("res://world/%s/place.json" % id)).finds:
+			if int(f.slot) < 3 or f.id == L.WEAPONS[id][0]:
+				p.found.append(f.id)
+	if stage == 2:
+		p.trials = [0, 1, 2]
+		p.delve.got = ["relic"]
+		data.relics.append(id)
+		data.relic = id
+	save_game()
+
 ## Is there an unfinished visit to step straight back into?
 func waiting(id: String) -> bool:
 	return data.places.has(id) and data.places[id].has("now")
 
 func save_game() -> void:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(TEST_SAVE if testing else MAIN_SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
 
 func load_game() -> void:
-	var from := SAVE_PATH if FileAccess.file_exists(SAVE_PATH) else OLD_SAVE
+	var from := MAIN_SAVE if FileAccess.file_exists(MAIN_SAVE) else OLD_SAVE
+	if testing:
+		from = TEST_SAVE
 	if not FileAccess.file_exists(from):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(from))

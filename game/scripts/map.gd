@@ -127,7 +127,7 @@ func stop_doll() -> void:
 
 func open_to(id: String) -> bool:
 	var i := Lore.ORDER.find(id)
-	return i == 0 or Game.cleared(Lore.ORDER[i - 1])
+	return Game.testing or i == 0 or Game.cleared(Lore.ORDER[i - 1])
 
 func show_tab() -> void:
 	stop_doll()
@@ -199,6 +199,17 @@ func show_place() -> void:
 	var z := pile(8)
 	z.custom_minimum_size.x = 280
 	z.alignment = BoxContainer.ALIGNMENT_CENTER
+	if Game.testing:
+		words("TEST PAGE: choose any level", 16, RED, null, 280, z, true)
+		if Game.waiting(pick):
+			press("Continue", fly, false, Color("2f8f56"), z, 18)
+		var h3 := HBoxContainer.new()
+		h3.add_theme_constant_override("separation", 6)
+		h3.alignment = BoxContainer.ALIGNMENT_CENTER
+		z.add_child(h3)
+		for q in 3:
+			press(["Day", "Night", "Boss"][q], func(): Game.jump_to(pick, q); fly(), false, [Color("d1852f"), Color("2f4f9a"), Color("b8372f")][q], h3, 20)
+		return
 	var price: int = Lore.TICKETS[pick]
 	if not pick in Game.data.tickets:
 		var short: int = price - Game.data.coins

@@ -1059,6 +1059,19 @@ func remember() -> void:
 
 func restore() -> void:
 	if N.is_empty():
+		if Game.testing and P.stage == 2:      # the test page puts you down in front of the boss
+			var A := Vector3(W0.arena[0], 0, W0.arena[1])
+			var way_ := Vector3(pos.x - A.x, 0, pos.z - A.z).normalized()
+			for k in [0.55, 0.4, 0.25, 0.1]:
+				var q: Vector3 = A + way_ * float(W0.arena[2]) * k
+				q.y = top(Vector3(q.x, hgt(q.x, q.z) + 3, q.z))
+				q = push(q, 0.45)
+				if q.y > -0.4:
+					pos = q
+					break
+			checkpoint = pos
+			cam_yaw = atan2(A.x - pos.x, A.z - pos.z)
+			orbit(1.0, true)
 		return
 	day_clock = float(N.clock)
 	coins_here = int(N.here)
