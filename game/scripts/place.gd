@@ -19,6 +19,7 @@ var cam_dist := 4.3
 var on_ground := true
 var swim := false
 var stamina := 100.0
+var winded := false             # out of breath: no running or gliding until the bar has filled up again
 var hp := 100.0
 var energy := 100.0
 var cools := [0.0, 0.0, 0.0]
@@ -519,7 +520,12 @@ func open_canopy(open: bool, dt: float) -> void:
 func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: float) -> void:
 	var fwd := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
 	var dir := fwd * -mv.y + fwd.cross(Vector3.UP) * mv.x
-	var sprint := down(KEY_SHIFT, "sprint") and stamina > 1 and dir.length() > 0.3 and act == ""
+	if stamina <= 1 and not winded:
+		winded = true
+		hud.say("Out of breath! Slow down until the bar fills up.", 2.2)
+	elif winded and stamina >= 50:
+		winded = false
+	var sprint := down(KEY_SHIFT, "sprint") and not winded and dir.length() > 0.3 and act == ""
 	act_t += dt
 	safe = maxf(0, safe - dt)
 	shield = maxf(0, shield - dt)
@@ -537,7 +543,7 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 		speed *= 0.5
 	if guard:
 		speed *= 0.4
-	stamina = clampf(stamina + dt * (-8.0 * perk("breath", 0.6) if sprint else (24.0 if act == "" and not guard else 6.0)), 0, 100)
+	stamina = clampf(stamina + dt * (-10.0 * perk("breath", 0.6) if sprint and not swim else ((13.0 if winded else 20.0) if act == "" and not guard and not gliding else 6.0)), 0, 100)
 	var want := dir * speed
 	if act == "roll":
 		hero.spin = TAU * smoothstep(0, 0.5, act_t)
@@ -613,7 +619,7 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			Game.play("jump", 1.28)
 	vel.y -= (17.5 if room == "" or id != "maldives" else 7.0) * dt
 	# hold the jump button while falling and the parasol opens
-	gliding = down(KEY_SPACE, "jump") and vel.y < -1.4 and air_t > 0.32 and riding.is_empty() and room == "" and act == "" and not swim and stamina > 1
+	gliding = down(KEY_SPACE, "jump") and vel.y < -1.4 and air_t > 0.32 and riding.is_empty() and room == "" and act == "" and not swim and not winded and stamina > 1
 	if gliding:
 		vel.y = lerpf(vel.y + 17.5 * dt, -1.9, 1 - exp(-9 * dt))
 		stamina = maxf(0, stamina - dt * 13)
@@ -630,6 +636,13 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			p += dn * into * dt * 1.05
 		p += dn * 2.6 * dt * (0.64 - nr.y) * 4
 	p = push(p, 0.34)
+	if room == "" and not swim and slab(p) and not slab(pos):
+		if not slab(Vector3(p.x, p.y, pos.z)):
+			p.z = pos.z
+		elif not slab(Vector3(pos.x, p.y, p.z)):
+			p.x = pos.x
+		else:
+			p = Vector3(pos.x, p.y, pos.z)
 	if not on_ground and vel.y < 4.0 and dir.length() > 0.3:       # pull yourself up on low walls, crates and stalls
 		var ledge := ledge_at(p + dir.normalized() * 0.55)
 		if ledge > pos.y + 0.05 and ledge < pos.y + 1.25:
@@ -2094,7 +2107,7 @@ func solidify(k: String, at: Vector3, yaw: float, s: float) -> void:
 			add_solid("cyl", c.x, c.z, q[3] * s, 0, 0, at.y - 3, at.y + q[4] * s)
 	for q in K.get("plat", []):
 		var c := t3 * Vector3(q[0], 0, q[1])
-		var e := [Vector2(c.x, c.z), q[2] * s, q[3] * s, yaw, at.y + q[4] * s, at.y + q[5] * s]
+		var e := [Vector2(c.x, c.z), q[2] * s, q[3] * s, yaw, at.y + q[4] * s, at.y + q[5] * s, q.size() > 6]
 		var r := maxf(e[1], e[2]) * 1.45 + 1.0
 		for i in range(int(floor((c.x - r) / 12)), int(floor((c.x + r) / 12)) + 1):
 			for j in range(int(floor((c.z - r) / 12)), int(floor((c.z + r) / 12)) + 1):
@@ -2124,11 +2137,28 @@ func top(p: Vector3) -> float:
 				h = maxf(h, y)
 	for e in plats.get(Vector2i(int(floor(p.x / 12)), int(floor(p.z / 12))), []):
 		var l := (Vector2(p.x, p.z) - (e[0] as Vector2)).rotated(e[3])
-		if absf(l.x) < e[1] and absf(l.y) < e[2]:
+		if absf(l.x) < e[1] and absf(l.y) < e[2] and (e.size() < 7 or not e[6] or l.length() < e[1]):
 			var y: float = e[4] if e[4] == e[5] else lerpf(e[5], e[4], (l.y / e[2]) * 0.5 + 0.5)
 			if p.y > y - 1.15:
 				h = maxf(h, y)
 	return h
+
+## True where a floor or a deck would cut through the body: too high to step on, too low to walk under.
+func slab(p: Vector3) -> bool:
+	for e in plats.get(Vector2i(int(floor(p.x / 12)), int(floor(p.z / 12))), []):
+		var l := (Vector2(p.x, p.z) - (e[0] as Vector2)).rotated(e[3])
+		if absf(l.x) < e[1] and absf(l.y) < e[2] and (e.size() < 7 or not e[6] or l.length() < e[1]):
+			var y: float = e[4] if e[4] == e[5] else lerpf(e[5], e[4], (l.y / e[2]) * 0.5 + 0.5)
+			if y - p.y >= 1.15 and y - p.y < 1.8:
+				return true
+	for d in decks:
+		var q := Vector2(p.x, p.z) - (d.a as Vector2)
+		var u: float = q.dot(d.dir)
+		if u > 0 and u < d.len and absf(q.dot(d.side)) < d.w:
+			var y: float = lerpf(d.y0, d.y1, u / d.len) + d.arch * sin(PI * u / d.len)
+			if y - p.y >= 1.3 and y - p.y < 1.8:
+				return true
+	return false
 
 func make_nav() -> void:
 	var g := FileAccess.get_file_as_bytes(W + id + "/nav.bin")
@@ -2999,7 +3029,9 @@ func day_logic(use: bool, dt: float) -> void:
 					if errand.got >= errand.need:
 						hud.say("Got them all! Take them back to %s." % errand.g.who, 3.4)
 	walk_together(dt)
-	if room == "" and not busy and tip == "" and riding.is_empty():
+	# with all three souvenirs, the hotel bed comes before a neighbour's front door
+	var bed_first := found_count() == 3 and Vector2(W0.bed[0] - pos.x, W0.bed[1] - pos.z).length() < 4.0
+	if room == "" and not busy and tip == "" and riding.is_empty() and not bed_first:
 		for d in doors:
 			if d.p.distance_to(pos) < 1.7:
 				tip = "%s to go inside" % key
@@ -4369,7 +4401,7 @@ func fall_down() -> void:
 	venom_t = 0
 	fury_t = 0
 	if room == "delve":
-		delve.calm()
+		delve.calm(true)
 	snacks = maxi(snacks, 3)
 	food = maxf(food, 60.0)
 	stamina = 100
@@ -4499,9 +4531,9 @@ func think(dt: float) -> void:
 					spd = 10.0 if f.t < 0.6 else 2.0
 					T2 = 0.8
 				"shoot": spd = 0.0
-				_: spd = 7.0 if f.t < 0.16 else 0.0
+				_: spd = (13.0 if f.get("boss", false) else 7.0) if f.t < 0.16 else 0.0
 			var reach: float = S.reach
-			if not f.hit and f.t < (0.2 if style in ["melee", "big"] else 0.6) and f.p.distance_to(pos) < reach and absf(pos.y - f.p.y) < 1.7:
+			if not f.hit and f.t < ((0.28 if f.get("boss", false) else 0.2) if style in ["melee", "big"] else 0.6) and f.p.distance_to(pos) < reach and absf(pos.y - f.p.y) < 1.7:
 				f.hit = true
 				blow(f)
 			if f.t > T2:
@@ -4641,7 +4673,7 @@ func blow(f: Dictionary) -> void:
 	if "venom" in f.pows:
 		venom_t = 5.0
 	if "drain" in f.pows:
-		f.hp = minf(f.max, f.hp + f.dmg * 1.6)
+		f.hp = minf(f.max, f.hp + f.dmg * (0.45 if f.get("boss", false) else 1.2))
 		burst(f.p + Vector3(0, 1.2, 0), 14, Color(2.0, 0.4, 0.8), 3)
 
 ## True when a block, a perfect block or a shield stops the hit.
@@ -5645,7 +5677,7 @@ func draw_overlay() -> void:
 	if stamina < 99:
 		var c := Vector2(s.x / 2, s.y * 0.72 if not fighting() else s.y - 138)
 		o.draw_rect(Rect2(c - Vector2(82, 3), Vector2(164, 9)), Color(0.02, 0.03, 0.07, 0.7))
-		o.draw_rect(Rect2(c - Vector2(80, 1), Vector2(160 * stamina / 100, 5)), Color("a7e05a") if stamina > 25 else Color("ff8a4c"))
+		o.draw_rect(Rect2(c - Vector2(80, 1), Vector2(160 * stamina / 100, 5)), (Color("ff5a4c") if fmod(t, 0.5) < 0.32 else Color("a8443c")) if winded else (Color("a7e05a") if stamina > 25 else Color("ff8a4c")))
 	if room == "hall":
 		halls.draw_plan(o)
 	if room != "":

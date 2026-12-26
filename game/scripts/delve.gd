@@ -27,6 +27,7 @@ var urns := []
 var coins := []
 var gems := []
 var guard := {}
+var tired := 0
 var way_out := {}
 var start := Vector3.ZERO
 var guard_t := 0.0
@@ -653,7 +654,8 @@ func make_monsters(L: Dictionary) -> void:
 				f.pows = Lore.GUARDS[id][1].duplicate()
 				f.boss = true
 				f.grow = 1.22
-				f.max *= (1.4 + 0.035 * ix) * (0.7 if id == "baghdad" else 1.0)
+				f.max *= (2.05 - 0.032 * ix) * (0.75 if id == "baghdad" else 1.0)
+				f.dmg *= 1.2 - 0.02 * ix
 				f.hp = f.max
 				f.shell = 3
 				guard = f
@@ -731,7 +733,10 @@ func leave() -> void:
 	g.remember()
 
 ## The guardian forgets you: after a fall, or when you walk out.
-func calm() -> void:
+func calm(fell := false) -> void:
+	if fell and not guard.is_empty() and guard.seen and not guard.dead and tired < 8:
+		tired += 1              # every lost fight leaves the guardian a little more tired
+		guard.dmg *= 0.94
 	g.hud.show_boss = 0.0
 	g.hud.boss_name = Lore.BOSS[g.W0.boss].name
 	called = 0
@@ -744,7 +749,7 @@ func calm() -> void:
 				g.foes.remove_at(i)
 			elif not f.dead:
 				f.p = f.home
-				f.hp = f.max if not f.get("boss", false) else minf(f.max, f.hp + f.max * 0.15)
+				f.hp = f.max if not f.get("boss", false) else minf(f.max, f.hp + f.max * maxf(0.03, 0.15 - 0.02 * tired))
 				f.mode = "idle"
 				f.seen = false
 				f.shell = 3 if "shell" in f.pows else 0
@@ -1000,7 +1005,7 @@ func watch_guard(dt: float, ix: int) -> void:
 		var a: Vector3 = gates["1"].p
 		var b: Vector3 = gates["2"].p
 		g.checkpoint = (a if a.distance_to(guard.home) < b.distance_to(guard.home) else b) + Vector3(0, 0.05, 3)
-		guard_t = 4.0
+		guard_t = 2.5
 	g.hud.boss = clampf(guard.hp / guard.max, 0, 1)
 	guard_t -= dt * (0.35 if g.slow_t > 0 else 1.0)
 	var part: float = guard.hp / guard.max
@@ -1010,7 +1015,7 @@ func watch_guard(dt: float, ix: int) -> void:
 		g.hud.say("It calls for help!", 2.0)
 		g.ambush(g.pos, 2 + ix / 4)
 	if guard_t <= 0 and guard.stun <= 0 and guard.root <= 0:
-		guard_t = 6.2 - ix * 0.22 - (1.2 if part < 0.4 else 0.0)
+		guard_t = 5.0 - ix * 0.12 - (1.0 if part < 0.4 else 0.0)
 		var c := Color(Lore.RELICS[id].color)
 		match randi() % (3 if part < 0.75 else 2):
 			0:
@@ -1018,19 +1023,19 @@ func watch_guard(dt: float, ix: int) -> void:
 				for i in 4 + ix / 2:
 					var q: Vector3 = near_free(g.pos, 0.2, 6.0) if i > 0 else g.pos
 					if q != Vector3.INF:
-						g.ring(q, 1.7, 1.05 + i * 0.12, guard.dmg * 0.5, "slam", Vector3.ZERO, 0.0, c)
+						g.ring(q, 1.7, 1.05 + i * 0.12, guard.dmg * 0.6, "slam", Vector3.ZERO, 0.0, c)
 			1:
 				Game.play("roar", 1.4)
 				var from: Vector3 = guard.p + Vector3(0, 1.8, 0)
 				var v: Vector3 = (g.pos + Vector3(0, 0.9, 0) - from).normalized()
 				var n := 3 + ix / 3
 				for i in n:
-					g.shoot(from, v.rotated(Vector3.UP, (i - (n - 1) / 2.0) * 0.24) * (8.5 + ix * 0.3), guard.dmg * 0.42, "#" + c.to_html(false), 0.3)
+					g.shoot(from, v.rotated(Vector3.UP, (i - (n - 1) / 2.0) * 0.24) * (8.5 + ix * 0.3), guard.dmg * 0.55, "#" + c.to_html(false), 0.3)
 			2:
 				Game.play("rumble", 1.3)
 				for i in 3:
 					var a: float = atan2(g.pos.x - guard.p.x, g.pos.z - guard.p.z) + (i - 1) * 0.6
-					g.ring(guard.p, 1.1, 1.1, guard.dmg * 0.6, "line", Vector3(sin(a), 0, cos(a)), 16.0, c)
+					g.ring(guard.p, 1.1, 1.1, guard.dmg * 0.75, "line", Vector3(sin(a), 0, cos(a)), 16.0, c)
 
 ## What is still to do inside, in words.
 func goal_text() -> String:
