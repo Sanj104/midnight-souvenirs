@@ -192,11 +192,14 @@ func slot(i: int) -> Vector2:
 func pads() -> Dictionary:
 	var s := paint.size
 	var d := {"jump": [Vector2(s.x - 70, s.y - 150), 44, "Jump"], "hit": [Vector2(s.x - 165, s.y - 90), 54, "Strike"], "roll": [Vector2(s.x - 280, s.y - 62), 40, "Roll"], "block": [Vector2(s.x - 62, s.y - 52), 38, "Block"], "use": [Vector2(s.x - 280, s.y - 148), 36, "Use"]}
-	d["map"] = [Vector2(s.x - 72, 224), 32, "Map"]
-	d["esc"] = [Vector2(50, 172), 32, "Menu"]
-	d["diary"] = [Vector2(124, 172), 32, "Diary"]
-	d["help"] = [Vector2(198, 172), 32, "Help"]
-	d["guide"] = [Vector2(s.x - 148, 224), 32, "Guide"]
+	# under the round map, which steps down for the boss bar; and under the coins, which sit lower at night
+	var my := 224.0 + (54.0 if show_boss > 0 else 0.0)
+	var ly := 172.0 if show_play < 0.5 else 188.0
+	d["map"] = [Vector2(s.x - 72, my), 32, "Map"]
+	d["esc"] = [Vector2(50, ly), 32, "Menu"]
+	d["diary"] = [Vector2(124, ly), 32, "Diary"]
+	d["help"] = [Vector2(198, ly), 32, "Help"]
+	d["guide"] = [Vector2(s.x - 148, my), 32, "Guide"]
 	if can_ride:
 		d["ride"] = [Vector2(s.x - 190, s.y - 215) if show_play < 0.5 else Vector2(s.x - 474, s.y - 100), 34, "Ride"]
 	if show_play > 0.5:
@@ -300,7 +303,7 @@ func todo_card(s: Vector2) -> void:
 	var w := 236.0
 	var o := Vector2(22, 66 if show_play < 0.5 else 164)
 	if touch:
-		o.y += 152 if show_play < 0.5 else 62
+		o.y += 152 if show_play < 0.5 else 80
 	card(Rect2(o, Vector2(w, 34 + h * todo.size())), Color("fff5dc", 0.90), Color("d59a3e"), 16, 3)
 	card(Rect2(o + Vector2(10, -13), Vector2(108, 28)), Color("b8472f"), Color("ffe3a6"), 13, 2)
 	paint.draw_string(cinzel, o + Vector2(10, 7), "To do", HORIZONTAL_ALIGNMENT_CENTER, 108, 16, Color.WHITE)

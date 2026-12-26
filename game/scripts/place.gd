@@ -990,6 +990,7 @@ func _ready() -> void:
 	make_nav()
 	await step_done("nav", 0.70)
 	await grow()
+	fit_nav()
 	await step_done("plants", 0.80)
 	cast()
 	await step_done("people", 0.84)
@@ -2022,6 +2023,98 @@ func make_nav() -> void:
 				nav.set_point_weight_scale(Vector2i(i, j), 3.0)
 			elif v == 0:
 				nav.set_point_weight_scale(Vector2i(i, j), 1.5)
+
+const STEP := 1.15          # the highest step a walker takes without jumping
+## Closes the route map where something solid really stands: walls, trunks, the tall steps of a pyramid.
+## Real stairs stay open, so a guide light climbs the pyramid the way a person would.
+func fit_nav() -> void:
+	var tall := {}
+	var seen := {}
+	for key in boxes:
+		for s in boxes[key]:
+			if seen.has(s) or s[1].x > half:
+				continue
+			seen[s] = true
+			var r: float = (s[2] if s[0] == "cyl" else Vector2(s[2], s[3]).length()) + 1.1
+			var at: Vector2 = s[1]
+			for j in range(maxi(0, int((at.y - r + half) / 2)), mini(449, int((at.y + r + half) / 2)) + 1):
+				for i in range(maxi(0, int((at.x - r + half) / 2)), mini(449, int((at.x + r + half) / 2)) + 1):
+					var c := Vector2i(i, j)
+					if nav.is_point_solid(c):
+						continue
+					var q := nav.get_point_position(c) - at
+					if s[0] == "cyl":
+						if q.length() > s[2] + 0.1:
+							if q.length() < s[2] + 1.1:
+								nav.set_point_weight_scale(c, 6.0)          # rather keep an arm's length from a trunk
+							continue
+					else:
+						q = q.rotated(s[4])
+						if absf(q.x) > s[2] + 0.1 or absf(q.y) > s[3] + 0.1:
+							continue
+					var fy := hgt(nav.get_point_position(c).x, nav.get_point_position(c).y)
+					if s[6] > fy + 0.9 and s[5] < fy + 1.0:
+						tall[c] = maxf(tall.get(c, -99.0), s[6])
+	# what stands there: a wall, a ledge you can stand on, or stairs
+	var level := {}
+	var stairs := {}
+	var ramp := {}
+	for c in tall:
+		var p := nav.get_point_position(c)
+		var flat := -99.0
+		for e in plats.get(Vector2i(int(floor(p.x / 12)), int(floor(p.y / 12))), []):
+			var l := (p - (e[0] as Vector2)).rotated(e[3])
+			if absf(l.x) < e[1] + 0.15 and absf(l.y) < e[2] + 0.15:
+				if e[4] == e[5]:
+					flat = maxf(flat, e[4])
+				else:
+					stairs[c] = lerpf(e[5], e[4], clampf((l.y / e[2]) * 0.5 + 0.5, 0, 1))
+					ramp[c] = e
+		if stairs.has(c) and stairs[c] > flat - 0.6:
+			level[c] = stairs[c]
+		else:
+			stairs.erase(c)
+			var on_deck: bool = top(Vector3(p.x, tall[c] + 1.0, p.y)) > tall[c] - 0.6
+			if flat > tall[c] - 0.6:
+				level[c] = flat
+			elif not on_deck:
+				nav.set_point_solid(c)
+	var beside := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var shut := []
+	for c in level:
+		for o in beside:
+			var n: Vector2i = c + o
+			var p := nav.get_point_position(n) if nav.is_in_boundsv(n) else Vector2.ZERO
+			var ny: float = level.get(n, hgt(p.x, p.y))
+			if stairs.has(n) or (stairs.has(c) and absf((p - (ramp[c][0] as Vector2)).rotated(ramp[c][3]).x) < ramp[c][1]):
+				continue          # up or down the stairs
+			if level[c] - ny > STEP:
+				# the edge of a drop: only kept where stairs arrive at this height
+				if stairs.has(c) or not beside.any(func(u): return stairs.has(c + u) and absf(stairs[c + u] - level[c]) < 1.3):
+					shut.append(c)
+					break
+	for c in shut:
+		nav.set_point_solid(c)
+		level.erase(c)
+	# a roof or terrace nobody can walk to is no use as a way
+	var linked := {}
+	var todo_c := []
+	for c in level:
+		for o in beside:
+			var n: Vector2i = c + o
+			if not linked.has(c) and not level.has(n) and nav.is_in_boundsv(n) and not nav.is_point_solid(n) and absf(level[c] - hgt(nav.get_point_position(n).x, nav.get_point_position(n).y)) < (2.3 if stairs.has(c) else 1.3):
+				linked[c] = true
+				todo_c.append(c)
+	while todo_c.size() > 0:
+		var c: Vector2i = todo_c.pop_back()
+		for o in beside:
+			var n: Vector2i = c + o
+			if level.has(n) and not linked.has(n) and absf(level[n] - level[c]) < 2.3:
+				linked[n] = true
+				todo_c.append(n)
+	for c in level:
+		if not linked.has(c):
+			nav.set_point_solid(c)
 
 func cell(p: Vector3) -> Vector2i:
 	var c := Vector2i(clampi(int((p.x + half) / 2), 0, 449), clampi(int((p.z + half) / 2), 0, 449))

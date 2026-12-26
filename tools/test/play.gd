@@ -11,8 +11,7 @@ func steer(to: Vector3) -> void:
 	var v = to - S.pos; v.y = 0; var l = v.normalized(); S.cam_yaw = atan2(l.x, l.z); S.hud.stick = Vector2(0, -1)
 var stuck := 0.0; var lastp := Vector3.ZERO
 func walk(to: Vector3, near := 1.6, limit := 240.0, fight := true) -> bool:
-	# the test robot's own map is flat: come at the pyramid from its stairs, and climb the volcano on foot
-	if id == "mexico" and Vector2(to.x, to.z + 136).length() < 4 and S.pos.y < 14 and S.room == "": await walk(Vector3(0, 0, -98), 2.0, limit, fight)
+	# climb the volcano on foot
 	var hill = id == "maldives" and Vector2(to.x + 90, to.z + 150).length() < 6
 	if hill and not S.riding.is_empty(): press("ride"); await step(6)
 	if not hill and S.rides.size() > 0 and S.room == "" and not S.boss_on and S.riding.is_empty() and S.pos.distance_to(to) > 40 and not S.busy and not (S.is_night and S.danger > .1):
@@ -134,6 +133,7 @@ func _initialize():
 		for f in JSON.parse_string(FileAccess.get_file_as_string("res://world/%s/place.json" % id)).finds: P.found.append(f.id)
 		if only in ["boss", "avg"]: P.trials = [0, 1, 2]
 	change_scene_to_file("res://scenes/place.tscn"); await process_frame; await process_frame; S = current_scene; S.quiet = true; Engine.time_scale = 1.0
+	while not S.all_built: await process_frame
 	while S.busy: await step()
 	var c0 = G.data.coins
 	# ---- day
