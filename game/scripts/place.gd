@@ -843,6 +843,10 @@ var spin_mat: ShaderMaterial
 var gem_mat: ShaderMaterial
 var coins_here := 0
 var snacks := 3
+var food := 100.0               # the food bar: full lasts ten minutes, in every level
+var food_t := 0.0               # seconds until the next reminder
+var food_step := 0
+const FOOD_TIME := 600.0
 var quiet := false             # tests switch the talking off
 
 func perk(k: String, v: float) -> float:
@@ -1025,7 +1029,7 @@ func remember() -> void:
 	if leaving or not awake:
 		return
 	var at := checkpoint if boss_on or hp <= 0 else pos
-	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "weapon": weapon, "coins": taken, "room": room != "" and room != "house" and room != "delve" and room != "hall" and not boss_on, "delve": room == "delve", "here": coins_here, "falls": fallen, "stage": P.stage}
+	N = {"x": at.x, "y": at.y, "z": at.z, "yaw": cam_yaw, "pitch": cam_pitch, "head": hero.heading, "hp": hp if hp > 0 and not boss_on else max_hp(), "en": energy, "clock": day_clock, "snacks": snacks, "food": food, "weapon": weapon, "coins": taken, "room": room != "" and room != "house" and room != "delve" and room != "hall" and not boss_on, "delve": room == "delve", "here": coins_here, "falls": fallen, "stage": P.stage}
 	if room in ["house", "hall"]:
 		N.x = room_from.x
 		N.y = room_from.y
@@ -1072,6 +1076,7 @@ func restore() -> void:
 		hp = clampf(float(N.hp), 1.0, max_hp())
 		energy = float(N.en)
 		snacks = int(N.snacks)
+		food = clampf(float(N.get("food", 100.0)), 0, 100)
 		if N.weapon in weapons_here():
 			wield(N.weapon)
 	checkpoint = Vector3(pos)
@@ -3474,7 +3479,15 @@ func house_logic(use: bool, dt: float) -> void:
 			if use and not busy:
 				use = false
 				var lines := ["Come in, come in! Make yourself at home.", "I dropped some coins on the floor. Keep them if you find them!", gossip()]
-				hud.say(lines[host_i % 3], 6.0, host_name)
+				if not P.has("fed"):
+					P.fed = []
+				if not inside_name in P.fed and snacks < 5:
+					P.fed.append(inside_name)
+					snacks += 1
+					Game.play("pickup", 0.9)
+					hud.say("You must be hungry after all that walking! Here, take some food with you.  (+1 food)", 5.0, host_name)
+				else:
+					hud.say(lines[host_i % 3], 6.0, host_name)
 				host_i += 1
 	for q in loot.duplicate():
 		if q.position.distance_to(pos + Vector3(0, 0.5, 0)) < 0.95:
@@ -3758,10 +3771,10 @@ func open_help() -> void:
 				pics.append([hud.icon(item_name(f.id)), have(f.id)])
 				names.append(f.name)
 		var helped := guides.filter(func(q): return q.g.type != "stone" and (q.f.told or have(q.f.id))).size()
-		rows.append({"pics": pics, "head": "Find 3 souvenirs", "lines": ["%s." % ", ".join(PackedStringArray(names)), "Walk with W A S D. Look around with the mouse.", "They shine. Go close and press E."], "done": found_count() == 3})
+		rows.append({"pics": pics, "head": "Find 3 souvenirs", "lines": ["%s." % ", ".join(PackedStringArray(names)), "Walk with W A S D or the arrow keys. Look around with the mouse.", "They shine. Go close and press E."], "done": found_count() == 3})
 		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Help 3 people", "lines": ["Look for \"Needs your help\" under a name. Press E to talk.", "Do the small job they ask for.", "They will take you to one hidden souvenir."], "done": helped >= 3})
 		rows.append({"pics": [[hud.icon("i_scroll"), false]], "head": "Read the carved stones", "lines": ["Old stones give you clues. Press E to read one.", "Your diary keeps every clue. Press Tab to open it."], "done": false})
-		rows.append({"pics": [[hud.icon("w_" + Lore.WEAPONS[id][0]), have(Lore.WEAPONS[id][0])], [hud.icon("i_coin"), false], [hud.icon("i_gemc"), false]], "head": "Collect extra things", "lines": ["A weapon makes the night easier.", "Coins buy tickets. Gems buy friends and upgrades.", "Open house doors too. There are coins inside."], "done": weapons_here().size() >= 2})
+		rows.append({"pics": [[hud.icon("w_" + Lore.WEAPONS[id][0]), have(Lore.WEAPONS[id][0])], [hud.icon("i_coin"), false], [hud.icon("i_gemc"), false]], "head": "Collect extra things", "lines": ["A weapon makes the night easier.", "Coins buy tickets. Gems buy friends and upgrades.", "Open house doors too. There are coins and food inside.", "Watch your food bar. Press F to eat."], "done": weapons_here().size() >= 2})
 		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": [("Go inside %s. Solve the riddle, then climb down the stairs." if halls and halls.joined else "Go inside %s. The door glows.") % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
 		rows.append({"pics": [[hud.icon("i_nightlight"), false]], "head": "Go to bed", "lines": ["First have all 3 souvenirs.", "Then go to %s and press E at the bed." % W0.bed[2], "The night begins!"], "done": false})
 	else:
@@ -3770,7 +3783,7 @@ func open_help() -> void:
 		rows.append({"pics": [[hud.icon("r_" + id), delve.has("relic")], [hud.icon("i_crystal"), false]], "head": "Find the lost power", "lines": [("Go inside %s. Solve the riddle, then climb down the stairs." if halls and halls.joined else "Go inside %s. The door glows.") % delve.door[4], "Beat the guardian and take the power. Press R to use it.", "You need it to win against the boss!", "Shining stones hide far from the roads. They make you stronger for ever."], "done": delve.has("relic")})
 		var pw: Array = Lore.POWERS[id]
 		rows.append({"pics": [[hud.icon("i_" + pw[0].item), false], [hud.icon("i_" + pw[1].item), false], [hud.icon("i_" + pw[2].item), false]], "head": "Face %s" % Lore.BOSS[W0.boss].name.capitalize(), "lines": ["The way opens after all 3 jobs.", "Keys 1, 2 and 3 use your souvenirs. The right one breaks the armour.", "At the end its heart hides. Only the lost power (R) can break it!"], "done": false})
-		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Stay safe", "lines": ["Left click hits. Right click blocks.", "C rolls away. Q changes your weapon.", "R uses your lost power. T changes it.", "F eats a snack and gives health back."], "done": false})
+		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Stay safe", "lines": ["Left click hits. Right click blocks.", "C rolls away. Q changes your weapon.", "R uses your lost power. T changes it.", "F eats food. It fills your food bar and gives health back."], "done": false})
 	await hud.steps("What to do today" if not is_night else "What to do tonight", rows)
 
 # ------------------------------------------------------------ sleep
@@ -3838,6 +3851,7 @@ func wake_night() -> void:
 	checkpoint = pos
 	hp = max_hp()
 	snacks = 3
+	food = 100.0
 	stamina = 100
 	energy = 100
 	errand = {}
@@ -4329,7 +4343,8 @@ func fall_down() -> void:
 	fury_t = 0
 	if room == "delve":
 		delve.calm()
-	snacks = 3
+	snacks = maxi(snacks, 3)
+	food = maxf(food, 60.0)
 	stamina = 100
 	energy = maxf(energy, 70)
 	for i in range(foes.size() - 1, -1, -1):
@@ -4783,18 +4798,39 @@ func shots_and_marks(dt: float) -> void:
 
 ## A travel snack: heals nearly half, but you stand still while you eat.
 func eat() -> void:
-	if act != "" or hp >= max_hp() - 1:
+	if act != "" or swim:
+		return
+	if hp >= max_hp() - 1 and food > 90:
+		hud.say("You are not hungry now.", 1.6)
 		return
 	if snacks <= 0:
-		hud.say("No snacks left. The next checkpoint has more.", 1.6)
+		hud.say("No food left. Each finished job tonight gives you more." if is_night else "No food left. Go into a house and talk to the people. They share their food.", 3.4)
 		return
 	snacks -= 1
 	act = "cast"
 	act_t = 0
 	hero.pose("reach")
 	hp = minf(max_hp(), hp + max_hp() * 0.45)
+	food = minf(100.0, food + 50.0)
 	Game.play("chime", 0.9)
 	burst(pos + Vector3(0, 1.3, 0), 16, Color(1.6, 2.0, 0.9), 2.5)
+
+## The food bar goes down slowly. The traveller is reminded to eat; an empty bar costs health, but never the last quarter.
+func hunger(dt: float) -> void:
+	if busy or leaving or finishing or not awake:
+		return
+	food = maxf(0.0, food - dt * 100.0 / FOOD_TIME)
+	food_t -= dt
+	var now := 0 if food > 35 else (1 if food > 12 else (2 if food > 0 else 3))
+	if now > food_step or (now > 0 and food_t <= 0):
+		var k := "Tap Eat" if hud.touch else "Press F"
+		var how := "%s to eat." % k if snacks > 0 else ("Finish a job to get food." if is_night else "People inside houses share their food.")
+		hud.say("%s %s" % [["", "You are getting hungry.", "You are very hungry!", "Your food bar is empty! You are losing health."][now], how], 4.0)
+		Game.play("click", 0.7)
+		food_t = [0.0, 60.0, 35.0, 20.0][now]
+	food_step = now
+	if food <= 0 and hp > max_hp() * 0.25:
+		hp = maxf(max_hp() * 0.25, hp - dt * 1.5)
 
 func cast_magic(i: int) -> void:
 	var M: Dictionary = Lore.POWERS[id][i]
@@ -5177,6 +5213,7 @@ func start_boss() -> void:
 	energy = 100
 	hp = max_hp()
 	snacks = 3
+	food = maxf(food, 70.0)
 	busy = false
 	hud.show_boss = 1.0
 	hud.boss = 1.0
@@ -5312,7 +5349,7 @@ func _process(raw: float) -> void:
 			hud.say("The map is for outside. Go through the door first.", 2.6)
 		else:
 			hud.big_map = not hud.big_map
-	if tap(KEY_F, "snack") and fighting() and not busy:
+	if tap(KEY_F, "snack") and not busy:
 		eat()
 	hud.wishes = genie.left() if genie.ready_() else -1
 	if tap(KEY_G, "genie") and genie.ready_() and not busy:
@@ -5330,7 +5367,7 @@ func _process(raw: float) -> void:
 	var guard: bool = down(KEY_K, "block") or (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	var mv := Vector2.ZERO
 	if not busy:
-		mv = hud.stick + Vector2(float(down(KEY_D, "right")) - float(down(KEY_A, "left")), float(down(KEY_S, "back")) - float(down(KEY_W, "fwd")))
+		mv = hud.stick + Vector2(float(down(KEY_D, "right") or down(KEY_RIGHT, "right")) - float(down(KEY_A, "left") or down(KEY_LEFT, "left")), float(down(KEY_S, "back") or down(KEY_DOWN, "back")) - float(down(KEY_W, "fwd") or down(KEY_UP, "fwd")))
 		mv = mv.limit_length(1)
 	if follow and not busy:
 		if mv.length() > 0.2:
@@ -5421,7 +5458,9 @@ func _process(raw: float) -> void:
 	energy = minf(100, energy + dt * (5 + 0.4 * int(Game.data.stones.spirit)))
 	for i in 3:
 		hud.locked[i] = not is_night and not have(Lore.POWERS[id][i].item)
+	hunger(dt)
 	hud.snacks = snacks
+	hud.food = food / 100
 	hud.hp = hp / max_hp()
 	hud.energy = energy / 100
 	hud.show_play = move_toward(hud.show_play, 1.0 if fighting() else 0.0, raw * 2)

@@ -144,7 +144,7 @@ func show_help() -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 7)
 	two.add_child(g)
-	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump, twice: higher"], ["Hold Space", "Float down"], ["Wheel", "Camera near, far"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"], ["R    T", "Lost power, change"], ["G", "Genie (Baghdad)"]]:
+	for q in [["W A S D", "Move, or arrows"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump, twice: higher"], ["Hold Space", "Float down"], ["Wheel", "Camera near, far"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat food"], ["Q", "Change weapon"], ["R    T", "Lost power, change"], ["G", "Genie (Baghdad)"]]:
 		var k := PanelContainer.new()
 		var sb := Hud.paper(4, Color("2b4f78"), Color("88b4dc"))
 		sb.set_border_width_all(2)

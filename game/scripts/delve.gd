@@ -973,6 +973,7 @@ func strike(at_: Vector3) -> void:
 			var luck := randf()
 			if luck < 0.35:
 				g.hp = minf(g.max_hp(), g.hp + 18)
+				g.food = minf(100.0, g.food + 20)
 				g.hud.say("A snack! +18 health", 1.6)
 			elif luck < 0.5:
 				g.snacks += 1

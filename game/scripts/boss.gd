@@ -34,7 +34,7 @@ var heart := 0                # 0 not yet, 1 hidden: only a lost power breaks it
 func rise() -> void:
 	B = Lore.BOSS[g.W0.boss]
 	var ix: int = Lore.ORDER.find(g.id)
-	full = B.hp * (1.25 + 0.058 * ix) * (1.0 - minf(0.3, 0.05 * int(g.P.get("tries", 0))))     # every lost try leaves a mark
+	full = B.hp * (1.25 + 0.058 * ix) * (1.0 - minf(0.5, 0.05 * int(g.P.get("tries", 0))))     # every lost try leaves a mark
 	B = B.duplicate()
 	B.dmg = B.dmg * (1.1 + 0.032 * ix)
 	hp = full

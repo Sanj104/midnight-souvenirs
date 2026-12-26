@@ -52,6 +52,7 @@ var boss_name := ""
 var weapon := ""
 var asking := false
 var snacks := 0
+var food := 1.0
 var gifts := []               # charms at work: [kind, seconds left, full time, colour]
 var can_ride := false
 var todo := []                # the little list: [picture, words, done]
@@ -204,16 +205,16 @@ func pads_() -> Dictionary:
 	d["diary"] = [Vector2(110, 170), 28, "Diary"]
 	d["help"] = [Vector2(176, 170), 26, "Help"]
 	if can_ride:
-		d["ride"] = [Vector2(s.x - 190, s.y - 215), 34, "Ride"]
+		d["ride"] = [Vector2(s.x - 190, s.y - 215) if show_play < 0.5 else Vector2(s.x - 474, s.y - 100), 34, "Ride"]
+	d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Eat"] if show_play > 0.5 else [Vector2(s.x - 190, s.y - 300), 32, "Eat"]
 	if show_play > 0.5:
-		d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Snack"]
 		d["swap"] = [Vector2(s.x - 380, s.y - 60), 30, "Swap"]
 		if not relic.is_empty():
 			d["relic"] = [slot(3), 44, ""]
 			if relic.many:
 				d["relic2"] = [Vector2(s.x - 470, s.y - 60), 28, "Power"]
 	if show_play < 0.5:
-		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "help": d["help"]}
+		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "help": d["help"], "snack": d["snack"]}
 		if can_ride:
 			e["ride"] = d["ride"]
 		return e
@@ -234,6 +235,12 @@ func on_draw() -> void:
 		for i in 3:
 			ability(i, a)
 		relic_dial(a)
+		if bars < 0.3:
+			food_bar(Vector2(36, 107), 230, a)
+	if a < 0.99 and bars < 0.3 and not big_map:
+		bar(Rect2(60, 60, 190, 12), hp, hp_slow, Color("c2293a"), 1.0 - a)
+		heart(Vector2(42, 65), 1.0 - a)
+		food_bar(Vector2(60, 84), 190, 1.0 - a)
 	if show_boss > 0.01:
 		var w := minf(560, s.x * 0.42)
 		var nm := boss_name
@@ -305,14 +312,40 @@ func on_draw() -> void:
 	if flash > 0:
 		paint.draw_rect(Rect2(Vector2.ZERO, s), Color(0.85, 0.94, 1, flash * 0.75))
 
+## The food bar: green, then orange, then blinking red. Beside it an apple and how much food is in the bag.
+func food_bar(o: Vector2, w: float, a: float) -> void:
+	var low := food < 0.35
+	var c := Color("6cc04a") if not low else (Color("f0952f") if food > 0.12 else Color("e8402f"))
+	if low:
+		c = c.lerp(Color("ffe9a0"), 0.35 + 0.35 * sin(t * (4.0 if food > 0.12 else 8.0)))
+	bar(Rect2(o, Vector2(w, 10 if show_play > 0.5 else 12)), food, food, c, a)
+	var p := o + Vector2(w + 24, 6) if show_play > 0.5 else Vector2(42, o.y + 7)
+	var r := 8.5 + (1.6 * absf(sin(t * 4)) if low else 0.0)
+	for q in [[1.5, Color(0, 0, 0, 0.55)], [0.0, Color("e2483d")]]:
+		for d in [-3.2, 3.2]:
+			paint.draw_circle(p + Vector2(d, 0), r + q[0] - 2.0, Color(q[1], q[1].a * a), true, -1, true)
+	paint.draw_line(p + Vector2(0, -5), p + Vector2(2, -11), Color("6b4526", a), 2.5, true)
+	paint.draw_circle(p + Vector2(6, -10), 3.2, Color("6cc04a", a), true, -1, true)
+	var n := "x%d%s" % [snacks, "" if touch else "   F = eat"]
+	var at := p + Vector2(16, 7) if show_play > 0.5 else o + Vector2(w + 12, 13)
+	paint.draw_string_outline(spectral, at, n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0, 0, 0.8 * a))
+	paint.draw_string(spectral, at, n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("fff2d0", a) if snacks > 0 else Color("ff9a86", a))
+
+func heart(p: Vector2, a: float) -> void:
+	for q in [[1.6, Color(0, 0, 0, 0.55 * a)], [0.0, Color("e0314a", a)]]:
+		var k: float = q[0]
+		for d in [-4.0, 4.0]:
+			paint.draw_circle(p + Vector2(d, -1.5), 5.0 + k, q[1], true, -1, true)
+		paint.draw_colored_polygon(PackedVector2Array([p + Vector2(-8.6 - k, 0.6), p + Vector2(8.6 + k, 0.6), p + Vector2(0, 10.5 + k)]), q[1])
+
 func todo_card(s: Vector2) -> void:
 	if todo.is_empty() or s.y < 480:
 		return
 	var h := 34.0
 	var w := 236.0
-	var o := Vector2(22, 66 if show_play < 0.5 else 164)
+	var o := Vector2(22, 124 if show_play < 0.5 else 164)
 	if touch:
-		o.y += 130
+		o.y = 220.0 if show_play < 0.5 else 294.0
 	card(Rect2(o, Vector2(w, 34 + h * todo.size())), Color("fff5dc", 0.90), Color("d59a3e"), 16, 3)
 	card(Rect2(o + Vector2(10, -13), Vector2(108, 28)), Color("b8472f"), Color("ffe3a6"), 13, 2)
 	paint.draw_string(cinzel, o + Vector2(10, 7), "To do", HORIZONTAL_ALIGNMENT_CENTER, 108, 16, Color.WHITE)
@@ -369,18 +402,10 @@ func purse(s: Vector2) -> void:
 		paint.draw_string_outline(cinzel, Vector2(x + 20, y + 8), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 8, Color(0, 0, 0, 0.8))
 		paint.draw_string(cinzel, Vector2(x + 20, y + 8), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("ffe7b0"))
 		x += 44 + cinzel.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 14
-	if show_play > 0.5:
-		var o := Vector2(394, 118)
-		for k in 3:
-			var c := Color("f2a65a") if k < snacks else Color(0.2, 0.22, 0.3, 0.8)
-			paint.draw_circle(o + Vector2(k * 24, 0), 9, c, true, -1, true)
-			paint.draw_circle(o + Vector2(k * 24 - 2, -3), 3, c.lightened(0.4), true, -1, true)
-		if not touch:
-			paint.draw_string(spectral, o + Vector2(66, 8), "F", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("fff2d0", 0.7))
 	if weapon != "" and show_play > 0.5:
 		if not wtex.has(weapon):
 			wtex[weapon] = icon("w_" + weapon)
-		var p := Vector2(330, 118)
+		var p := Vector2(436, 116)
 		frame(Rect2(p - Vector2(26, 26), Vector2(52, 52)), 0.9)
 		if wtex[weapon]:
 			paint.draw_texture_rect(wtex[weapon], Rect2(p - Vector2(24, 24), Vector2(48, 48)), false)

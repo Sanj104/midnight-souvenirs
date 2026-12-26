@@ -67,6 +67,7 @@ func replay(id: String) -> void:
 	p.told = []
 	p.trials = []
 	p.erase("wishes")
+	p.erase("fed")
 	p.stage = 0
 	if p.has("delve"):      # the monsters come back, but what you found inside stays yours
 		p.delve.dead = []

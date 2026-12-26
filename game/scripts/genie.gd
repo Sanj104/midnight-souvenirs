@@ -150,6 +150,7 @@ func grant(w: String) -> void:
 		"heal":
 			g.hp = g.max_hp()
 			g.snacks = maxi(g.snacks, 5)
+			g.food = 100.0
 			g.venom_t = 0
 			g.chill_t = 0
 			await g.speak("The genie", "All better! And here, snacks. An adventurer should never fight hungry.")
