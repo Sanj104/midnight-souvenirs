@@ -2669,7 +2669,7 @@ func crowd(step_t: float) -> void:
 # ------------------------------------------------------------ coins, gems, drops
 
 func scatter_money() -> void:
-	var glint := "shader_type spatial;\nrender_mode specular_disabled;\nuniform vec3 c:source_color; uniform vec3 hi:source_color; uniform float night=0.; uniform float midnight=0.; uniform sampler2D lamps;\nvoid vertex(){ vec3 o=MODEL_MATRIX[3].xyz; float a=TIME*2.4+o.x*.7+o.z*.4; mat2 r=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a))); VERTEX.xz=r*VERTEX.xz; NORMAL.xz=r*NORMAL.xz; VERTEX.y+=.09*sin(TIME*2.+o.x); }\nvoid fragment(){ float f=pow(1.-abs(dot(NORMAL,VIEW)),2.); ALBEDO=c*.7; EMISSION=c*(.38+.25*night)+hi*(f*.6+smoothstep(.96,1.,sin(TIME*3.+VERTEX.x*9.))*.5); ROUGHNESS=1.; }"
+	var glint := "shader_type spatial;\nrender_mode specular_disabled;\nuniform vec3 c:source_color; uniform vec3 hi:source_color; uniform float night=0.; uniform float midnight=0.; uniform sampler2D lamps; uniform float rad=0.; varying vec2 q;\nvoid vertex(){ q=VERTEX.zy; vec3 o=MODEL_MATRIX[3].xyz; float a=TIME*2.4+o.x*.7+o.z*.4; mat2 r=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a))); VERTEX.xz=r*VERTEX.xz; NORMAL.xz=r*NORMAL.xz; VERTEX.y+=.09*sin(TIME*2.+o.x); }\nvoid fragment(){ float f=pow(1.-abs(dot(NORMAL,VIEW)),2.); float k=1.;\n	if (rad>0.) { float r=length(q)/rad; float w=fwidth(r)+.02; float moon=smoothstep(.50+w,.50-w,r)*smoothstep(.40-w,.40+w,length(q/rad-vec2(.24,.10))); float groove=smoothstep(.70-w,.70+w,r)*smoothstep(.80+w,.80-w,r); k=(1.-.55*moon-.42*groove)*mix(.86,1.12,q.y/rad*.5+.5); }\n	ALBEDO=c*.7*k; EMISSION=c*(.38+.25*night)*k+hi*(f*.6+smoothstep(.96,1.,sin(TIME*3.+VERTEX.x*9.))*.5)*k; ROUGHNESS=1.; }"
 	spin_mat = ShaderMaterial.new()
 	spin_mat.shader = shader(glint)
 	spin_mat.set_shader_parameter("c", Color("ffbe2e"))
@@ -2686,6 +2686,7 @@ func scatter_money() -> void:
 		st.append_from(kit_mesh.i_coin, i, Transform3D(Basis(Vector3(0, 0, 1), PI / 2).scaled(Vector3.ONE * 1.05), Vector3.ZERO))
 	var cm := st.commit()
 	kit_mesh["coin_up"] = cm
+	spin_mat.set_shader_parameter("rad", cm.get_aabb().size.y / 2)          # a rim and a crescent moon stamped on the coin
 	var xs := []
 	for i in W0.coins.size():
 		var c: Array = W0.coins[i]
