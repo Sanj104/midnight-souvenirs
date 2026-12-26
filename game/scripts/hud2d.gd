@@ -68,7 +68,7 @@ static func icon(n: String) -> Texture2D:
 var grade: ColorRect
 
 func _ready() -> void:
-	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "hands" in OS.get_cmdline_user_args()
 	for p in powers:
 		tex.append(icon("i_" + p.item))
 	coin_t = icon("i_coin")
@@ -106,11 +106,19 @@ func _process(dt: float) -> void:
 func title(big: String, small: String, life := 3.0) -> void:
 	banner = {"big": big, "small": small, "t": 0.0, "life": life}
 
+## On phones and tablets the texts speak of thumbs and buttons instead of keys.
+const HANDS := [["Walk with W A S D or the arrow keys. Look around with the mouse.", "Your left thumb walks. Your right thumb looks around."], ["Left click hits. Right click blocks.", "Strike hits. Block protects you."], ["C rolls away. Q changes your weapon.", "Roll jumps away. Swap changes your weapon."], ["R uses your lost power. T changes it.", "The round picture button uses your lost power."], ["F eats food. It fills", "Eat takes food. It fills"], ["Press R to use it", "Tap its round button to use it"], ["Press R!", "Tap its button!"], ["Press Tab", "Tap Diary"], ["Press E", "Tap Use"], ["press E", "tap Use"], ["Hold E", "Hold Use"], ["Press F", "Tap Eat"], ["Press V", "Tap Ride"], ["Press G", "Tap the lamp"], ["with E.", "with Use."]]
+func hand(s: String) -> String:
+	if touch:
+		for q in HANDS:
+			s = s.replace(q[0], q[1])
+	return s
+
 func say(s: String, life := 3.0, who := "") -> void:
 	if who == "" and s.begins_with("The genie: "):
 		who = "The genie"
 		s = s.trim_prefix("The genie: ").trim_prefix("\"").trim_suffix("\"")
-	line = {"text": s, "who": who, "t": 0.0, "life": life}
+	line = {"text": hand(s), "who": who, "t": 0.0, "life": life}
 
 ## A rounded card, used for every box on the screen.
 func card(r: Rect2, bg: Color, edge: Color, rad := 16, wide := 3) -> void:
@@ -629,7 +637,7 @@ func steps(head: String, rows: Array, last := "Let's go!") -> void:
 			var dot := note("\u2022", cinzel, 22, Color("c4692f"), 16)
 			dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			h.add_child(dot)
-			h.add_child(note(l, spectral, 22, INK, rw - 80))
+			h.add_child(note(hand(l), spectral, 22, INK, rw - 80))
 		back.disabled = at == 0
 		back.focus_mode = Control.FOCUS_NONE if at == 0 else Control.FOCUS_ALL
 		next.text = last if at == rows.size() - 1 else "Next"
@@ -690,7 +698,7 @@ func diary(head: String, rows: Array, close := "Close the diary") -> void:
 			w3.add_theme_constant_override("separation", 0)
 			h.add_child(w3)
 			w3.add_child(note(q.head, cinzel, 21, Color("2f7d46") if q.done else Color("7a3a20"), 600))
-			w3.add_child(note(q.text, spectral, 19, INK, 600))
+			w3.add_child(note(hand(q.text), spectral, 19, INK, 600))
 			continue
 		var im := TextureRect.new()
 		im.texture = q.pic
@@ -705,7 +713,7 @@ func diary(head: String, rows: Array, close := "Close the diary") -> void:
 		w.add_theme_constant_override("separation", 0)
 		h.add_child(w)
 		w.add_child(note(q.head, cinzel, 21, Color("2f7d46") if q.done else Color("7a3a20"), 720))
-		w.add_child(note(q.text, spectral, 20, INK, 720))
+		w.add_child(note(hand(q.text), spectral, 20, INK, 720))
 	var b := gold_button(close, cinzel, 21, HUES[2])
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func(): Game.play("click"); chosen.emit(0))
@@ -815,7 +823,11 @@ func take(k: String) -> bool:
 	return tapped.erase(k)
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and touch and not asking:      # a laptop or tablet with a keyboard: keys take over
+		touch = false
 	if e is InputEventScreenTouch:
+		if not touch and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		touch = true
 		if e.pressed:
 			var p := pads()

@@ -28,7 +28,7 @@ func _ready() -> void:
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	vp.msaa_3d = Viewport.MSAA_4X if Game.light == 0 else (Viewport.MSAA_2X if Game.light == 1 else Viewport.MSAA_DISABLED)
 	vc.add_child(vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -124,7 +124,7 @@ func show_help() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 6)
 	two.add_child(left)
-	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with E."], ["i_teddy", "Help people", "They show you hidden things."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades."], ["r_egypt", "Find the lost powers", "Go inside the great buildings."], ["i_nightlight", "Go to bed", "With 3 souvenirs, sleep. Night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "The right souvenir breaks its armour."]]:
+	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with %s." % ("Use" if hands_() else "E")], ["i_teddy", "Help people", "They show you hidden things."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades."], ["r_egypt", "Find the lost powers", "Go inside the great buildings."], ["i_nightlight", "Go to bed", "With 3 souvenirs, sleep. Night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "The right souvenir breaks its armour."]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 14)
 		left.add_child(h)
@@ -144,7 +144,11 @@ func show_help() -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 7)
 	two.add_child(g)
-	for q in [["W A S D", "Move, or arrows"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump, twice: higher"], ["Hold Space", "Float down"], ["Wheel", "Camera near, far"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat food"], ["Q", "Change weapon"], ["R    T", "Lost power, change"], ["G", "Genie (Baghdad)"]]:
+	var hands := hands_()
+	var keys_ := [["W A S D", "Move, or arrows"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump, twice: higher"], ["Hold Space", "Float down"], ["Wheel", "Camera near, far"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat food"], ["Q", "Change weapon"], ["R    T", "Lost power, change"], ["G", "Genie (Baghdad)"]]
+	if hands:
+		keys_ = [["Left thumb", "Walk"], ["Right thumb", "Look around"], ["Two fingers", "Camera near, far"], ["Jump", "Twice: higher"], ["Hold Jump", "Float down"], ["Use", "Talk, take, open"], ["Help", "What do I do?"], ["Diary", "Your clues"], ["Map", "Map"], ["Ride", "Call your bike"], ["Menu", "Pause and save"], ["Eat", "Eat food"], ["Strike", "Hit"], ["Block", "Block"], ["Roll", "Roll away"], ["Swap", "Change weapon"], ["Pictures", "Souvenir magic, lost power"], ["Lamp", "Genie (Baghdad)"]]
+	for q in keys_:
 		var k := PanelContainer.new()
 		var sb := Hud.paper(4, Color("2b4f78"), Color("88b4dc"))
 		sb.set_border_width_all(2)
@@ -157,7 +161,7 @@ func show_help() -> void:
 		var tl := Hud.note(q[1], spectral, 18, ink, 138)
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		g.add_child(tl)
-	v.add_child(Hud.note("On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 17, Color("7a5a3a"), 1040, true))
+	v.add_child(Hud.note("The game saves itself. You can stop at any time." if hands else "On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 17, Color("7a5a3a"), 1040, true))
 	var b := Hud.gold_button("Close", cinzel, 22, Color("2f8f56"))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func(): Game.play("click"); show_help())
@@ -189,3 +193,6 @@ func _draw() -> void:
 	if n > 0.5:
 		for s in [-1, 1]:
 			draw_circle(Vector2(size.x * 0.56 + s * 8, size.y * 0.74), 4.5 if fmod(t, 3.1) > 0.12 else 1.0, Color(1, 0.95, 0.6, n), true, -1, true)
+
+func hands_() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "hands" in OS.get_cmdline_user_args()

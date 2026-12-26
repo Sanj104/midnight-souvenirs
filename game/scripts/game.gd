@@ -4,11 +4,17 @@ const SAVE_PATH := "user://journey_main.json"
 const OLD_SAVE := "user://journey.json"      # shared with the second version of the game: only read once
 
 var data := {}
+var light := 0      # 0 laptop, 1 phone or tablet, 2 a phone that ran out of graphics memory before
 var sfx := {}
 var music: AudioStreamPlayer
 var fade: ColorRect
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a in ["light1", "light2"]:
+			light = int(a.right(1))
+		elif a == "collect":
+			add_child.call_deferred(load("res://scripts/tour.gd").new())
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")

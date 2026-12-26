@@ -276,7 +276,7 @@ func show_heroes() -> void:
 	stage = SubViewport.new()
 	stage.own_world_3d = true
 	stage.transparent_bg = true
-	stage.msaa_3d = Viewport.MSAA_4X
+	stage.msaa_3d = Viewport.MSAA_4X if Game.light == 0 else (Viewport.MSAA_2X if Game.light == 1 else Viewport.MSAA_DISABLED)
 	vc.add_child(stage)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR

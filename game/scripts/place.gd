@@ -347,7 +347,9 @@ func paint_time() -> void:
 	var hold := Vector3(d.x, maxf(d.y, 0.16), d.z).normalized()
 	sun.basis = Basis.looking_at(-hold, Vector3.UP)
 	sun.light_energy *= 0.25 + 0.75 * smoothstep(0.0, 0.05, absf(tod - 0.67))
-	sun.directional_shadow_max_distance = [52.0, 42.0, 32.0, 10.0][level]
+	if level >= 3:                  # without shadows the engine adds the light more weakly: give it back
+		sun.light_energy *= 2.6
+	sun.directional_shadow_max_distance = [52.0, 42.0, 32.0, 10.0, 10.0][level]
 	sky.set_shader_parameter("sund", sd)
 	sky.set_shader_parameter("moond", mv)
 	var i := 0
@@ -370,7 +372,7 @@ func feed_lamps() -> void:
 		if dd < 3600:
 			best.append([dd, l])
 	best.sort_custom(func(a, b): return a[0] < b[0])
-	var most: int = [10, 8, 6, 5][level]
+	var most: int = [10, 8, 6, 5, 4][level]
 	for i in 14:
 		if i < best.size() and i < most:
 			var l: Dictionary = best[i][1]
@@ -1418,14 +1420,24 @@ func charm_logic(dt: float) -> void:
 # ------------------------------------------------------------ picture quality
 
 func set_quality() -> void:
-	level = int(Game.data.pic) if int(Game.data.pic) >= 0 else int(Game.data.pic_auto)
+	level = int(Game.data.pic) if int(Game.data.pic) >= 0 else maxi(int(Game.data.pic_auto), [0, 3, 3][Game.light])
+	if Game.light == 2:      # memory comes before beauty on this device
+		level = maxi(level, 3)
 	var vp := get_viewport()
-	vp.scaling_3d_scale = [1.0, 0.88, 0.76, 0.64][level]
+	vp.scaling_3d_scale = [1.0, 0.88, 0.76, 0.64, 0.5][level]
+	if Game.light == 1 and level == 3:      # the page already draws fewer dots on a phone
+		vp.scaling_3d_scale = 0.8
 	vp.msaa_3d = Viewport.MSAA_2X if level < 2 else Viewport.MSAA_DISABLED
 	if solid_mat:
 		solid_mat.set_shader_parameter("wet", float(id in ["japan", "london", "florence"]) if level == 0 else 0.0)
-	RenderingServer.directional_shadow_atlas_set_size(2048 if level < 2 else 1024, true)
+	RenderingServer.directional_shadow_atlas_set_size(2048 if level < 2 else (1024 if level < 3 else 256), true)
 	sun.shadow_enabled = level < 3
+	var near_: float = [92.0, 86.0, 70.0, 56.0, 44.0][level]      # full trees near you, simple ones behind
+	for q in tree_nodes:
+		if q[1] == "far":
+			q[0].visibility_range_begin = near_
+		else:
+			q[0].visibility_range_end = near_ + (12.0 if q[1] == "low" else 0.0)
 	grass_at = Vector3.INF
 	paint_t = 0
 
@@ -1439,14 +1451,14 @@ func watch_speed(raw: float) -> void:
 		return
 	fps_t = 0.0
 	var f := Engine.get_frames_per_second()
-	if int(Game.data.pic) >= 0 or level >= 3 or f < 4 or busy or not get_window().has_focus():
+	if int(Game.data.pic) >= 0 or level >= 4 or f < 4 or busy or not get_window().has_focus():
 		slow_n = 0
 		return
 	slow_n = slow_n + 1 if f < 50 else 0
 	if slow_n >= (2 if f < 34 else 3):
 		slow_n = 0
 		fps_t = -2.0
-		Game.data.pic_auto = mini(3, level + (2 if f < 28 else 1))
+		Game.data.pic_auto = mini(4, level + (2 if f < 28 else 1))
 		set_quality()
 
 # ------------------------------------------------------------ pause and diary
@@ -1889,18 +1901,18 @@ func lay_piles() -> void:
 	leaf_mat = ShaderMaterial.new()
 	leaf_mat.shader = shader(LEAF_CODE)
 	keep(leaf_mat)
-	solid_mat.set_shader_parameter("texs", stack(tex_list, 512, Image.FORMAT_RGB8, Color.WHITE))
+	solid_mat.set_shader_parameter("texs", stack(tex_list, [512, 256, 128][Game.light], Image.FORMAT_RGB8, Color.WHITE))
 	if ao_list.size() > 0:
-		solid_mat.set_shader_parameter("inks", stack(ao_list, 1024, Image.FORMAT_R8, Color.WHITE))
+		solid_mat.set_shader_parameter("inks", stack(ao_list, [1024, 512, 256][Game.light], Image.FORMAT_R8, Color.WHITE))
 	if leaf_list.size() > 0:
-		leaf_mat.set_shader_parameter("texs", stack(leaf_list, 512, Image.FORMAT_RGBA8, Color.WHITE))
+		leaf_mat.set_shader_parameter("texs", stack(leaf_list, [512, 256, 256][Game.light], Image.FORMAT_RGBA8, Color.WHITE))
 	solid_mat.set_shader_parameter("glowc", glow_c)
 	solid_mat.set_shader_parameter("glowp", glow_p)
 	solid_mat.set_shader_parameter("wet", float(id in ["japan", "london", "florence"]))
 	for key in piles:
 		var k: String = key.split("|")[0]
 		var m := MeshInstance3D.new()
-		var me: ArrayMesh = piles[key][0].commit()
+		var me: ArrayMesh = piles[key][0].commit(null, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if not k in ["near", "trunk", "far", "low"] else 0)
 		m.mesh = me
 		m.name = "%s_%d" % [k, get_child_count()]
 		m.material_override = leaf_mat if k in ["leaf", "near", "far", "low"] else solid_mat
@@ -1921,11 +1933,13 @@ func lay_piles() -> void:
 			m.position = mid
 			var st := SurfaceTool.new()
 			st.append_from(me, 0, Transform3D(Basis(), -mid))
-			m.mesh = st.commit()
+			m.mesh = st.commit(null, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+			tree_nodes.append([m, k])
 		add_child(m)
 	piles.clear()
 
 const NEAR_TREES := 92.0
+var tree_nodes := []
 const PLOT := 64.0
 
 func load_kits() -> void:
@@ -2281,7 +2295,7 @@ func grass_patch() -> void:
 		return
 	grass_at = pos
 	var mm := grass.multimesh
-	var gr: int = [21, 17, 12, 8][level]
+	var gr: int = [21, 17, 12, 8, 5][level]
 	var k := 0
 	var c := 1.55
 	var bi := int(floor(pos.x / c))
@@ -2437,7 +2451,7 @@ func little_keeper() -> Node3D:
 func crowd(step_t: float) -> void:
 	var beat := Engine.get_process_frames()
 	var idx := 0
-	var see: float = [26.0, 54.0, 74.0][clampi(int(Game.data.people), 0, 2)]
+	var see: float = [26.0, 54.0, 74.0][clampi(int(Game.data.people), 0, 2)] * [1.0, 0.75, 0.5][Game.light]
 	for f in folk:
 		idx += 1
 		var dt := step_t
