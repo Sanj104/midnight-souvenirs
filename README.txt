@@ -14,7 +14,10 @@ Day     Nothing is marked for you. People and old stones give clues to souvenirs
         When you have 3 souvenirs, go to bed.
 Night   Finish 3 trials to open the way to the boss. There is no time limit.
 Boss    Each boss wears armour. In each of its 3 phases a different souvenir breaks it. Read the hints.
-        In Baghdad you type three wishes to a genie.
+        At the end it hides its heart: only the lost power of that place can break it.
+Halls   Every place has a great building you can go into: traps, locks, monsters, a guardian and a lost power.
+        3 shining stones per place hide far from the roads and make you stronger for ever.
+        In Baghdad an old lamp is hidden very well. Its genie grants 3 wishes, but he cannot beat the boss.
 Then    Buy a ticket to the next place. Not enough coins? Visit an old place again.
 
 GLOWING CHARMS (they come back after a while; a dial at the top shows the seconds left)
@@ -31,6 +34,7 @@ E talk, take, use                  M map             Esc pause     Tab diary
 The game saves itself all the time. Continue brings you back to the exact spot.
 Left click or J hit                Right click or K block (just in time = perfect block)
 C, Ctrl or L roll                     1 2 3 magic       F eat a snack     Q change weapon
+R use a lost power     T change power     G call the genie (Baghdad)
 On a phone: left thumb moves, right thumb looks, buttons for the rest.
 
 FONTS   Fredoka, Cinzel and Spectral, free under the Open Font License (see assets).
