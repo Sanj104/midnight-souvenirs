@@ -50,7 +50,21 @@ def boxed(P,U,V,F):
             fit=lambda T:np.c_[C,np.ones(4)]@np.linalg.lstsq(B,T[vi],rcond=None)[0]
             v2=np.clip(fit(V),V[vi].min(0)-.004,V[vi].max(0)+.004); m=len(pp)*4; pp.append(L@R); nn.append(np.tile(R[ax]*sg,(4,1))); uu.append(fit(U)); vv.append(v2); ff.append(np.array([[0,1,2],[0,2,3]] if sg>0 else [[0,2,1],[0,3,2]])+m)
     return np.concatenate(pp),np.concatenate(nn),np.concatenate(uu),np.concatenate(vv),np.concatenate(ff),e
+def heliconia():
+    """Thin green stems, each with two rows of red and orange bracts."""
+    out={}
+    def tri(mn,a,b,c):
+        n=np.cross(b-a,c-a); n/=max(np.linalg.norm(n),1e-9); L=out.setdefault(mn,([],[],[],[])); k=len(L[0]); L[0].extend([a,b,c]); L[1].extend([n]*3); L[2].extend([(0,0),(1,0),(.5,1)]); L[3].append((k,k+1,k+2))
+    def spike(mn,a,b,r):
+        d=(b-a)/np.linalg.norm(b-a); s=np.cross(d,[.1,0,1.]); s/=np.linalg.norm(s); u=np.cross(d,s); m=a+(b-a)*.35; g=[m+r*(np.cos(t)*s+np.sin(t)*u) for t in np.arange(4)*np.pi/2]
+        for i in range(4): tri(mn,a,g[(i+1)%4],g[i]); tri(mn,g[i],g[(i+1)%4],b)
+    for j,(x,z,h) in enumerate(((0,0,1.55),(.42,.28,1.25),(-.36,-.24,1.38))):
+        foot=np.array([x,0.,z]); top=np.array([x+.16,h,z+.05]); g=[np.array([np.cos(t)*.022,0,np.sin(t)*.022]) for t in np.arange(4)*np.pi/2]
+        for i in range(4): p,q=g[i],g[(i+1)%4]; tri('fruitg',foot+p,top+p*.5,foot+q); tri('fruitg',foot+q,top+p*.5,top+q*.5)
+        for k in range(7): a=foot+(top-foot)*(.52+.075*k); w=(1 if k%2 else -1)*(.34-.030*k); q=j*1.1; spike('fruitr' if k%3 else 'fruito',a,a+np.array([np.cos(q)*w,.15+.012*k,np.sin(q)*w]),.040-.003*k)
+    return [(mn,np.array(L[0]),np.array(L[1]),np.array(L[2],float),np.zeros((len(L[0]),2)),np.array(L[3])) for mn,L in out.items()]
 def one(name,S):
+    if name=='helico': S=heliconia()
     near,far,alone=[],[],[]; before=0
     for mn,P,N,U,V,F in S:
         before+=len(F)

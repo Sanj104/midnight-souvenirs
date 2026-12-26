@@ -485,7 +485,7 @@ func open_canopy(open: bool, dt: float) -> void:
 					var a: float = q[0] * TAU / 10
 					var u: float = q[1] / 3.0
 					P.append(Vector3(cos(a) * 0.95 * u, 0.42 * (1 - u * u), sin(a) * 0.95 * u))
-				for q in [0, 1, 2, 0, 2, 3]:
+				for q in [0, 2, 1, 0, 3, 2]:
 					add.call(P[q], (P[q] + Vector3(0, 0.5, 0)).normalized(), col)
 		for i in 5:
 			for q in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
@@ -493,13 +493,20 @@ func open_canopy(open: bool, dt: float) -> void:
 				add.call(Vector3(cos(a) * 0.018, lerpf(-0.75, 0.44, q[1]), sin(a) * 0.018), Vector3(cos(a), 0, sin(a)), Color("7a4a24"))
 		canopy = MeshInstance3D.new()
 		canopy.mesh = st.commit()
-		canopy.material_override = person_mat()
+		var cm := StandardMaterial3D.new()
+		cm.vertex_color_use_as_albedo = true
+		cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		cm.roughness = 0.9
+		cm.emission_enabled = true          # light shines through the cloth
+		cm.emission = Color(0.16, 0.10, 0.07)
+		canopy.material_override = cm
 		canopy.scale = Vector3.ZERO
 		add_child(canopy)
 	var k := move_toward(canopy.scale.x, 1.0 if open else 0.0, dt * 7)
 	canopy.visible = k > 0.01
 	canopy.scale = Vector3.ONE * maxf(k, 0.001)
-	canopy.position = pos + Vector3(0, 2.02, 0)
+	var hand: Vector3 = hero.parts["farmF"].to_global(hero.o.handF - hero.o.farmF) if hero.human else pos + Vector3(0, 1.3, 0)
+	canopy.position = hand + Vector3(0, 0.62, 0)
 	canopy.rotation = Vector3(0.10 * sin(t * 2.1), t * 0.5, 0.08 * cos(t * 1.7))
 
 func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: float) -> void:
@@ -667,7 +674,7 @@ func step_hero(mv: Vector2, jump: bool, hit: bool, roll: bool, guard: bool, dt: 
 			hero.stride(0.6)
 			hero.goal[0] = 62
 		elif not on_ground:
-			hero.pose("up" if vel.y > 0 or gliding else "fall")
+			hero.pose("glide" if gliding else ("up" if vel.y > 0 else "fall"))
 		elif guard:
 			hero.pose("block")
 			var f = nearest(6)
