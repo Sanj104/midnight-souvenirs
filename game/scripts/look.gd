@@ -150,7 +150,7 @@ void fragment(){
 	} else { ALBEDO = a; EMISSION = a*L*.6 + (a*.9+.18)*glow.rgb*glow.a; }
 }"
 ## See-through walls: whatever stands between the camera and the traveller dissolves into fine dots.
-const SEE := "vec3 cc = CAMERA_POSITION_WORLD; vec3 cd = hero_g.xyz-cc; float ct = dot(w-cc,cd)/max(dot(cd,cd),.01); if(ct < .94 && hero_g.w > 0.){ float rr = length(w-cc-cd*max(ct,0.)); float kk = smoothstep(1.75,.85,rr)*hero_g.w*.97; if(kk > texelFetch(nz, ivec2(mod(FRAGCOORD.xy,256.)), 0).a) discard; }"
+const SEE := "vec3 cc = CAMERA_POSITION_WORLD; vec3 cd = hero_g.xyz-cc; float ct = dot(w-cc,cd)/max(dot(cd,cd),.01); if(!IN_SHADOW_PASS && ct < .94 && hero_g.w > 0.){ float rr = length(w-cc-cd*max(ct,0.)); float kk = smoothstep(1.75,.85,rr)*hero_g.w*.97; if(kk > texelFetch(nz, ivec2(mod(FRAGCOORD.xy,256.)), 0).a) discard; }"
 
 ## A filled round dot from one shared picture. Many dots become a single draw, unlike draw_circle().
 static var dot_tex: Texture2D

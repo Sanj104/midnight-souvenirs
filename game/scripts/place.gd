@@ -964,6 +964,8 @@ func _ready() -> void:
 	for i in 3:                # the first pictures are drawn behind the curtain: that is when the graphics card gets ready
 		await get_tree().process_frame
 	clocked("first pictures")
+	if "clock" in OS.get_cmdline_user_args():
+		add_child(preload("res://scripts/meter.gd").new())
 	all_built = true
 	ready_to_show.emit()
 	begin()
@@ -1830,7 +1832,9 @@ func load_kits() -> void:
 				var swap := 34.0 + wide * 1.5
 				var end := 0.0 if wide > 9 else (330.0 if wide > 4 else 190.0)
 				if far == mesh:
-					near_far(mesh, xs, null, end)
+					var a := near_far(mesh, xs, null, end)
+					if see:
+						walls.append([a, a.position, wide * 0.75 + (CELL * 0.5 if xs.size() > 1 else 0.0) + 7.0, see])
 				else:
 					var a := near_far(mesh, xs, null, swap, false, true)
 					var b := near_far(far, xs, null, end, false, true)
@@ -1952,9 +1956,10 @@ func grow() -> void:
 	var pl := palm_mesh(r, 2)
 	var trunk := func(c: String, tx: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
-		m.shader = paint_shader
+		m.shader = shader(paint_shader.code.replace("varying vec3 w;", "varying vec3 w; global uniform vec4 hero_g; uniform sampler2D nz : repeat_enable, filter_nearest;").replace("void fragment(){", "void fragment(){ " + Look.SEE))
 		m.set_shader_parameter("tex", tex(tx))
 		m.set_shader_parameter("tint", Color(c))
+		m.set_shader_parameter("nz", Look.noise())
 		keep(m)
 		return m
 	var bark: ShaderMaterial = trunk.call("a08a74", "planks")

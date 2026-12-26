@@ -145,7 +145,7 @@ func speech(s: Vector2, al: float, floor_y: float) -> void:
 
 ## One line that is always made small enough to fit.
 static func on_phone() -> bool:
-	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "phone" in OS.get_cmdline_user_args()
+	return Game.fingers or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "phone" in OS.get_cmdline_user_args()
 
 func fit(f: Font, s: String, size: int, room: float) -> int:
 	while size > 14 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:

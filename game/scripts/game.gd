@@ -6,8 +6,11 @@ var data := {}
 var sfx := {}
 var music: AudioStreamPlayer
 var fade: ColorRect
+var fingers := false          # someone touched the screen: show the big round buttons
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		Engine.max_fps = 0          # the browser sets the pace; a second clock would only burn the free time of every frame
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
@@ -32,6 +35,10 @@ func _ready() -> void:
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(fade)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		fingers = true
 
 ## Music on or off, remembered between games. Other sounds stay.
 func hush() -> void:

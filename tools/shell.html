@@ -7,6 +7,13 @@
 const PARTS=PARTLIST,TOTAL=TOTALSIZE,V="VERSION",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
 const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
 let loaded=0,box=null;
+// The engine asks the graphics card in every picture whether clipping is on, and the game stands still until the
+// card has answered. The page remembers the answer itself, which gives back 2 to 5 ms of every picture.
+if(window.WebGL2RenderingContext){const P=WebGL2RenderingContext.prototype,en=P.enable,di=P.disable,gp=P.getParameter,S=3089;
+ P.enable=function(c){if(c===S)this.clipOn=true;en.call(this,c)};P.disable=function(c){if(c===S)this.clipOn=false;di.call(this,c)};
+ P.getParameter=function(c){return c===S?!!this.clipOn:gp.call(this,c)}}
+// Very fast screens (120 pictures a second and more) get every second picture: calmer for the battery.
+{const raf=window.requestAnimationFrame.bind(window);let last=0;window.requestAnimationFrame=f=>raf(function g(t){if(t-last<10&&t!==last)return raf(g);last=t;f(t)})}
 function step(n){loaded+=n;const p=Math.max(0,Math.min(99,Math.floor(100*loaded/TOTAL)));f.style.width=p+"%";m.textContent="Loading "+p+"%  (the first visit takes the longest)"}
 // Every file is kept in this browser, so the next visit starts at once and works without internet.
 async function open_box(){try{if(!window.caches)return;for(const k of await caches.keys())if(k.startsWith("souvenirs2-")&&k!=="souvenirs2-"+V)await caches.delete(k);box=await caches.open("souvenirs2-"+V)}catch(e){box=null}}
