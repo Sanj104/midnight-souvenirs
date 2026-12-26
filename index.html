@@ -24,7 +24,7 @@ function lost(){if(gone)return;gone=true;playing=false;mark(0);const away=docume
  d.querySelector("button").onclick=()=>location.reload()}
 window.alert=t=>/context lost/i.test(t)?lost():say_.call(window,t);
 addEventListener("webglcontextlost",e=>{if(e.target&&e.target.id==="canvas")lost()},true);
-const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 240988308, "e69a24fe8d"], [["phone.part00", "phone.part01", "phone.part02"], 113424212, "4386a03405"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 240990116, "a086a2a24e"], [["phone.part00", "phone.part01", "phone.part02"], 113426020, "7fbb7d62f9"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
 const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
 let loaded=0,box=null;
 // The page remembers whether clipping is on, so the game never waits for the graphics card to answer.
@@ -64,7 +64,7 @@ addEventListener("contextmenu",e=>e.preventDefault());
  m.textContent="Opening the travel diary...";f.style.width="100%";await Promise.race([early,new Promise(r=>setTimeout(r,20000))]);
  const e=new Engine(CFG);const real=window.fetch;window.fetch=(u,o)=>real(String(u).includes("index.wasm")||(u&&u.url&&u.url.includes("index.wasm"))?wasm:u,o);
  await e.init("index");window.fetch=real;await e.preloadFile(pck,"index.pck");
- await e.start({args:["--main-pack","index.pck","--","light"+LIGHT,...(HAND?["hands"]:[]),...(location.hash==="#collect"&&location.hostname==="localhost"?["collect"]:[])],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();playing=true;mark(1);
+ await e.start({args:["--main-pack","index.pck","--","light"+LIGHT,...(HAND?["hands"]:[]),...(new URLSearchParams(location.search).has("test")?["test"]:[]),...(location.hash==="#collect"&&location.hostname==="localhost"?["collect"]:[])],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();playing=true;mark(1);
  addEventListener("beforeunload",ev=>{if(gone)return;ev.preventDefault();ev.returnValue=""});
 }catch(e){console.error(e);m.textContent="The game could not load. Check your internet and refresh the page. ("+e+")"}})();
 </script></body></html>
