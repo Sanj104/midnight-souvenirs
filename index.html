@@ -24,7 +24,7 @@ function lost(){if(gone)return;gone=true;playing=false;mark(0);const away=docume
  d.querySelector("button").onclick=()=>location.reload()}
 window.alert=t=>/context lost/i.test(t)?lost():say_.call(window,t);
 addEventListener("webglcontextlost",e=>{if(e.target&&e.target.id==="canvas")lost()},true);
-const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 240990116, "a086a2a24e"], [["phone.part00", "phone.part01", "phone.part02"], 113426020, "7fbb7d62f9"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 241005300, "4c705b9863"], [["phone.part00", "phone.part01", "phone.part02"], 113441204, "bd9462266c"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
 const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
 let loaded=0,box=null;
 // The page remembers whether clipping is on, so the game never waits for the graphics card to answer.
