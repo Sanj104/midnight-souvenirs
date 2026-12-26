@@ -56,15 +56,33 @@ static func tex(n: String) -> Texture2D:
 	pics[n] = t
 	return t
 
-## Decodes many pictures side by side (one after the other where there are no threads).
-static func ready_pics(names: Array) -> void:
+## Runs a job for every number: on all processor cores where there are threads, and in small bites
+## between frames where there are none, so that the loading picture keeps moving.
+static func spread(job: Callable, count: int, from: float, to: float) -> void:
+	var tree: SceneTree = Engine.get_main_loop()
+	if OS.has_feature("threads"):
+		var g := WorkerThreadPool.add_group_task(job, count, -1, true)
+		while not WorkerThreadPool.is_group_task_completed(g):
+			Game.progress(lerpf(from, to, float(WorkerThreadPool.get_group_processed_element_count(g)) / maxi(1, count)))
+			await tree.process_frame
+		WorkerThreadPool.wait_for_group_task_completion(g)
+		return
+	var t0 := Time.get_ticks_msec()
+	for i in count:
+		job.call(i)
+		if Time.get_ticks_msec() - t0 > 60:
+			Game.progress(lerpf(from, to, float(i + 1) / count))
+			await tree.process_frame
+			t0 = Time.get_ticks_msec()
+
+## Decodes many pictures side by side.
+static func ready_pics(names: Array, from := 0.0, to := 0.0) -> void:
 	var todo := names.filter(func(n): return not pics.has(n) and has(n))
 	if todo.is_empty():
 		return
 	var out := []
 	out.resize(todo.size())
-	var g := WorkerThreadPool.add_group_task(func(i: int): out[i] = image(todo[i]), todo.size(), -1, true)
-	WorkerThreadPool.wait_for_group_task_completion(g)
+	await spread(func(i: int): out[i] = image(todo[i]), todo.size(), from, to)
 	for i in todo.size():
 		pics[todo[i]] = ImageTexture.create_from_image(out[i])
 
@@ -75,7 +93,7 @@ static func book() -> void:
 			row_of[rows[i][0]] = i
 
 ## All surfaces of a place in one picture stack, and the table that says what each material looks like.
-static func stack(used: Dictionary) -> Array:
+static func stack(used: Dictionary, from := 0.0, to := 0.0) -> Array:
 	book()
 	var names := [""]
 	var tab := Image.create(256, 3, false, Image.FORMAT_RGBAF)
@@ -102,8 +120,7 @@ static func stack(used: Dictionary) -> Array:
 		else:
 			im = image(names[i], side)
 		out[i] = im
-	var g2 := WorkerThreadPool.add_group_task(one, names.size(), -1, true)
-	WorkerThreadPool.wait_for_group_task_completion(g2)
+	await spread(one, names.size(), from, to)
 	var arr := Texture2DArray.new()
 	var typed: Array[Image] = []
 	typed.assign(out)

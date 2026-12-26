@@ -125,7 +125,7 @@ func show_help() -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 9)
 	two.add_child(left)
-	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with E."], ["i_teddy", "Help people", "Do a small job, and they show you one hidden thing."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades. Look inside houses too."], ["i_nightlight", "Go to bed", "With 3 souvenirs you can sleep. Then the night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "Your souvenirs are magic now. The right one breaks its armour."]]:
+	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with %s." % ("Use" if Hud.on_phone() else "E")], ["i_teddy", "Help people", "Do a small job, and they show you one hidden thing."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades. Look inside houses too."], ["i_nightlight", "Go to bed", "With 3 souvenirs you can sleep. Then the night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "Your souvenirs are magic now. The right one breaks its armour."]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 14)
 		left.add_child(h)
@@ -145,7 +145,11 @@ func show_help() -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 7)
 	two.add_child(g)
-	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"]]:
+	var phone := Hud.on_phone()
+	var keys := [["W A S D", "Move"], ["Mouse", "Look around"], ["Wheel", "Nearer, farther"], ["Shift", "Run"], ["Space", "Jump, twice: higher"], ["Hold Space", "Float down"], ["E", "Talk, take, open"], ["G", "Lost? Guide light"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause, settings"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F  /  Q", "Snack / weapon"]]
+	if phone:
+		keys = [["Left thumb", "Move"], ["Right thumb", "Look around"], ["2 fingers", "Nearer, farther"], ["Push far", "Run"], ["Jump", "Twice: higher"], ["Hold Jump", "Float down"], ["Use", "Talk, take, open"], ["Guide", "Lost? Follow the light"], ["Help", "What do I do?"], ["Diary", "All your clues"], ["Map", "Tap a spot to go there"], ["Ride", "Call your bike"], ["Menu", "Pause, settings"], ["Strike", "Hit"], ["Block", "Guard yourself"], ["Roll", "Get away"], ["Pictures", "Souvenir magic"], ["Snack", "Get health back"]]
+	for q in keys:
 		var k := PanelContainer.new()
 		var sb := Hud.paper(4, Color("2b4f78"), Color("88b4dc"))
 		sb.set_border_width_all(2)
@@ -158,7 +162,8 @@ func show_help() -> void:
 		var tl := Hud.note(q[1], spectral, 18, ink, 138)
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		g.add_child(tl)
-	v.add_child(Hud.note("On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 17, Color("7a5a3a"), 1040, true))
+	if not phone:
+		v.add_child(Hud.note("On a phone: left thumb moves, right thumb looks, buttons do the rest.", spectral, 17, Color("7a5a3a"), 1040, true))
 	var b := Hud.gold_button("Close", cinzel, 22, Color("2f8f56"))
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func(): Game.play("click"); show_help())

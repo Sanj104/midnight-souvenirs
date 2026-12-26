@@ -858,7 +858,16 @@ var charms := []               # [node, kind, spot, wait]
 var charm_mat: ShaderMaterial
 var lead_on := {}
 
+signal ready_to_show
+var all_built := false
+## Building a place takes a moment. It happens in steps, so the loading picture keeps moving.
+func step_done(what: String, k: float) -> void:
+	clocked(what)
+	Game.progress(k)
+	await get_tree().process_frame
+
 func _ready() -> void:
+	set_process(false)
 	id = Game.data.place
 	P = Game.place_data(id)
 	N = P.get("now", {})
@@ -890,26 +899,28 @@ func _ready() -> void:
 	big_sky()
 	big_clouds()
 	sky.set_shader_parameter("aurora", float(look.get("aurora", 0.0)))
+	await step_done("sky", 0.04)
+	await Look.ready_pics(W0.ground, 0.04, 0.10)
 	make_terrain()
 	big_sea()
 	far_land()
-	clocked("land")
-	load_kits()
-	clocked("kits")
+	await step_done("land", 0.12)
+	await load_kits()
+	await step_done("kits", 0.66)
 	make_nav()
-	clocked("nav")
-	grow()
-	clocked("plants")
+	await step_done("nav", 0.70)
+	await grow()
+	await step_done("plants", 0.80)
 	cast()
-	clocked("people")
+	await step_done("people", 0.84)
 	make_sound()
 	make_fx()
 	make_more_fx()
 	scatter_money()
-	clocked("fx, coins")
+	await step_done("fx, coins", 0.88)
 	set_finds()
 	set_trials()
-	clocked("finds")
+	await step_done("finds", 0.92)
 	cam = Camera3D.new()
 	cam.fov = 62
 	cam.near = 0.12
@@ -939,7 +950,7 @@ func _ready() -> void:
 	guide = Guide.new()
 	add_child(guide)
 	guide.setup(self)
-	clocked("hud")
+	await step_done("hud", 0.95)
 	make_doors()
 	place_rides()
 	place_charms()
@@ -948,12 +959,18 @@ func _ready() -> void:
 	paint_time()
 	if DisplayServer.get_name() != "headless" and not hud.touch:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	clocked("rest")
+	await step_done("rest", 0.97)
+	set_process(true)
+	for i in 3:                # the first pictures are drawn behind the curtain: that is when the graphics card gets ready
+		await get_tree().process_frame
+	clocked("first pictures")
+	all_built = true
+	ready_to_show.emit()
 	begin()
 
 var clock0 := Time.get_ticks_msec()
 func clocked(w: String) -> void:
-	if OS.has_environment("SOUVENIR_CLOCK"):
+	if OS.has_environment("SOUVENIR_CLOCK") or "clock" in OS.get_cmdline_user_args():
 		print(w, " ", Time.get_ticks_msec() - clock0, " ms")
 	clock0 = Time.get_ticks_msec()
 
@@ -1072,7 +1089,7 @@ func restore() -> void:
 	orbit(1.0, true)
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
+	if all_built and what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		remember()
 
 # ------------------------------------------------------------ bikes and scooters
@@ -1454,7 +1471,7 @@ func open_diary() -> void:
 	var rows := []
 	if not is_night:
 		if found_count() == 3:
-			rows.append({"pic": hud.icon("i_nightlight"), "head": "Time for bed", "text": "Sleep at %s. It is %s, close to where you first arrived. Stand at the front door and press E." % [bed_name(), from_here(Vector3(W0.bed[0], 0, W0.bed[1]))], "done": false, "known": true})
+			rows.append({"pic": hud.icon("i_nightlight"), "head": "Time for bed", "text": "Sleep at %s. It is %s, close to where you first arrived. Stand at the front door and %s." % [bed_name(), from_here(Vector3(W0.bed[0], 0, W0.bed[1])), by("tap Use", "press E")], "done": false, "known": true})
 		if not errand.is_empty():
 			rows.append({"pic": hud.icon("i_mapbit"), "head": "Helping %s" % errand.g.who, "text": task_line() + ". It cannot be far.", "done": false, "known": true})
 		for f in finds:
@@ -1478,6 +1495,10 @@ func open_diary() -> void:
 		rows.append({"pic": hud.icon("i_nightlight"), "head": Lore.BOSS[W0.boss].name.capitalize(), "text": "It waits %s. %s" % [side_of(Vector3(W0.arena[0], 0, W0.arena[1])), "The way is open." if trials_left() == 0 else "The way opens when all 3 trials are done."], "done": false, "known": trials_left() == 0})
 	rows.append({"pic": hud.icon("w_" + W0.secret.item), "head": W0.secret.name if have("secret") else "A secret", "text": "The secret weapon of this place." if have("secret") else "People whisper about %s." % W0.secret.hint, "done": have("secret"), "known": false})
 	await hud.diary("%s: my diary" % String(W0.name).capitalize(), rows)
+
+## The right words for a phone, or for a keyboard.
+func by(phone: String, keys: String) -> String:
+	return phone if hud.touch else keys
 
 func have(i: String) -> bool:
 	return i in P.found
@@ -1735,9 +1756,9 @@ func load_kits() -> void:
 			if kit.get(nm, {}).get("ao", 0) > 0:
 				shades.append("ao_" + nm.to_lower())
 	clocked("  notes")
-	Look.ready_pics(shades + ["planks", "bark"])
+	await Look.ready_pics(shades + ["planks", "bark"], 0.13, 0.30)
 	clocked("  shades %d" % shades.size())
-	var st := Look.stack(used)
+	var st: Array = await Look.stack(used, 0.30, 0.60)
 	clocked("  stack %d" % st[0].get_layers())
 	var code := "shader_type spatial;\nrender_mode specular_disabled;\n" + COMMON
 	var solid := shader(code + Look.UBER.replace("SEE", "") + LIGHT)
@@ -2956,7 +2977,7 @@ func start_escort(q: Dictionary) -> void:
 	var path := road(q.n.position, q.f.p)
 	escort = {"q": q, "g": q.g, "path": path, "i": 0, "wait": 0.0}
 	follow = true
-	hud.say("You walk together. Move to take over, press E beside %s to walk on together." % q.g.who, 5.0)
+	hud.say("You walk together. Move to take over, %s beside %s to walk on together." % [by("tap Use", "press E"), q.g.who], 5.0)
 
 func walk_together(dt: float) -> void:
 	if escort.is_empty():
@@ -3545,17 +3566,18 @@ func open_help() -> void:
 				names.append(f.name)
 		rows.append({"pics": pics, "head": "1.  Find these 3 souvenirs", "text": "%s. They shine, so look for sparkles." % ", ".join(PackedStringArray(names)), "done": found_count() == 3, "known": true})
 		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "2.  Help 3 people", "text": "Find \"Needs your help\" under a name. Do the small job, and that person shows you one hidden thing.", "done": false, "known": true})
-		rows.append({"pics": [[hud.icon("i_scroll"), false]], "head": "3.  Read the old carved stones", "text": "They give clues. Your diary keeps every clue. Press Tab to read it.", "done": false, "known": true})
+		rows.append({"pics": [[hud.icon("i_scroll"), false]], "head": "3.  Read the old carved stones", "text": "They give clues. Your diary keeps every clue. %s to read it." % by("Tap Diary", "Press Tab"), "done": false, "known": true})
 		rows.append({"pics": [[hud.icon("w_" + Lore.WEAPONS[id][0]), have(Lore.WEAPONS[id][0])], [hud.icon("i_coin"), false], [hud.icon("i_gemc"), false]], "head": "4.  Collect extra things", "text": "Weapons help at night. Coins buy tickets. Walk into houses too: there are coins inside.", "done": false, "known": true})
 		rows.append({"pics": [[hud.icon("i_nightlight"), false]], "head": "5.  Go to bed", "text": "With all 3 souvenirs, sleep at %s. Then the night begins." % W0.bed[2], "done": false, "known": true})
 	else:
 		var n := 1
 		for q in trials:
-			rows.append({"pics": [[hud.icon({"seal": "i_crystal", "fires": "i_torch", "collect": "i_mapbit", "order": "i_orb"}[q.kind]), q.done]], "head": "%d.  %s" % [n, q.name], "text": {"seal": "Beat the big guardian first. Then stand at the glowing stone and hold E until it breaks.", "fires": "Find every fire bowl. Stand next to it and hold E until it burns.", "collect": "Find all the shining pieces. Walk over them. Then bring them to the stone table and press E.", "order": "Watch which stones light up. Then step on them in the same order. Do it 3 times."}[q.kind], "done": q.done, "known": true})
+			rows.append({"pics": [[hud.icon({"seal": "i_crystal", "fires": "i_torch", "collect": "i_mapbit", "order": "i_orb"}[q.kind]), q.done]], "head": "%d.  %s" % [n, q.name], "text": {"seal": "Beat the big guardian first. Then stand at the glowing stone and hold %s until it breaks." % by("Use", "E"), "fires": "Find every fire bowl. Stand next to it and hold %s until it burns." % by("Use", "E"), "collect": "Find all the shining pieces. Walk over them. Then bring them to the stone table and %s." % by("tap Use", "press E"), "order": "Watch which stones light up. Then step on them in the same order. Do it 3 times."}[q.kind], "done": q.done, "known": true})
 			n += 1
 		var pw: Array = Lore.POWERS[id]
-		rows.append({"pics": [[hud.icon("i_" + pw[0].item), false], [hud.icon("i_" + pw[1].item), false], [hud.icon("i_" + pw[2].item), false]], "head": "4.  Face %s" % Lore.BOSS[W0.boss].name.capitalize(), "text": "The way opens after all 3 jobs. Its armour breaks when you use the right souvenir: keys 1, 2 and 3. Then hit it fast.", "done": false, "known": true})
-		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Stay safe", "text": "Left click hits. Right click blocks. C rolls away. F eats a snack and gives health back.", "done": false, "known": true})
+		rows.append({"pics": [[hud.icon("i_" + pw[0].item), false], [hud.icon("i_" + pw[1].item), false], [hud.icon("i_" + pw[2].item), false]], "head": "4.  Face %s" % Lore.BOSS[W0.boss].name.capitalize(), "text": "The way opens after all 3 jobs. Its armour breaks when you use the right souvenir: %s. Then hit it fast." % by("the 3 round pictures", "keys 1, 2 and 3"), "done": false, "known": true})
+		rows.append({"pics": [[hud.icon("i_teddy"), false]], "head": "Stay safe", "text": by("Strike hits. Block guards you. Roll gets you away. Snack gives health back.", "Left click hits. Right click blocks. C rolls away. F eats a snack and gives health back."), "done": false, "known": true})
+	rows.append({"pics": [[hud.icon("i_torch"), false]], "head": "Lost?", "text": "%s and a trail of light shows you the way: to the next thing to do, back to your bed, or to the middle of town. You can also %s any spot on the big map." % [by("Tap Guide", "Press G"), by("tap", "click")], "done": false, "known": true})
 	await hud.diary("What to do today" if not is_night else "What to do tonight", rows, "Let's go!")
 
 # ------------------------------------------------------------ sleep
@@ -4992,8 +5014,8 @@ func draw_overlay() -> void:
 		star.append(star[0])
 		o.draw_polyline(star, Color("7a4a10"), 2, true)
 	if big:
-		o.draw_string_outline(hud.spectral, at + Vector2(-R, R + 16), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, 6, Color("f6e6c2"))
-		o.draw_string(hud.spectral, at + Vector2(-R, R + 16), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, Color("3b2a1e"))
+		o.draw_string_outline(hud.spectral, at + Vector2(-R, R - 14), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, 6, Color("f6e6c2"))
+		o.draw_string(hud.spectral, at + Vector2(-R, R - 14), "Click anywhere and a trail of light will take you there" if not hud.touch else "Tap anywhere and a trail of light will take you there", HORIZONTAL_ALIGNMENT_CENTER, R * 2, 18, Color("3b2a1e"))
 	var h := to.call(pos) as Vector2
 	var a := Vector2(sin(cam_yaw), cos(cam_yaw))
 	var z := 1.0 if not big else 1.5 + 0.12 * sin(t * 4)

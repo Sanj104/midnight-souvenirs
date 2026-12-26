@@ -26,7 +26,9 @@ In the Maldives, Norway, Florence, Japan, London and at home. Press E beside one
 Press V to call it to you from anywhere.
 
 KEYS
-W A S D move      mouse look       Shift run         Space jump
+W A S D move      mouse look       Shift run         Space jump, twice jumps higher
+Hold Space in the air to float down under your parasol. Jump at a ledge to climb it. Wheel: camera nearer or farther
+G  lost? a trail of light shows the way (next thing to do, bed, middle of town). Click any spot on the big map too.
 E talk, take, use                  M map             Esc pause     Tab diary
 The game saves itself all the time. Continue brings you back to the exact spot.
 Left click or J hit                Right click or K block (just in time = perfect block)

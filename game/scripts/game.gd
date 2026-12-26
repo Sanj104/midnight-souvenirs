@@ -48,7 +48,7 @@ func music_word() -> String:
 func reset() -> void:
 	var quiet: bool = data.get("no_music", false)
 	data = {"started": false, "place": "maldives", "coins": 0, "gems": 0, "hero": "kai", "heroes": ["kai", "mira"], "name": "Kai",
-		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "no_music": quiet}
+		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "people": 1, "turn": 1, "no_music": quiet}
 
 ## Progress in one place: what was found, which trials are done, best stars.
 func place_data(id: String) -> Dictionary:
@@ -127,19 +127,29 @@ func tidy(v):
 		return o
 	return v
 
+const Flight := preload("res://scripts/flight.gd")
+var flight: Control
+## How far the next place is built, 0 to 1.
+func progress(k: float) -> void:
+	if flight:
+		flight.goal = maxf(flight.goal, k)
+
 func go(scene: String) -> void:
 	await fade_to(1.0)
 	music.volume_db = -6
 	if scene == "place":
-		var l := Label.new()
-		l.text = "Flying to %s..." % String(data.place).capitalize() if data.place != "home" else "Going home..."
-		l.add_theme_font_size_override("font_size", 30)
-		fade.add_child(l)
-		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		get_tree().create_timer(0.6).timeout.connect(l.queue_free)
+		flight = Flight.new()
+		fade.add_child(flight)
+		flight.begin(data.place)
 		await get_tree().process_frame
 		await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/%s.tscn" % scene)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var s := get_tree().current_scene
+	if scene == "place" and s and not s.all_built:
+		await s.ready_to_show
+	if flight:
+		flight.queue_free()
+		flight = null
 	fade_to(0.0, 0.8)

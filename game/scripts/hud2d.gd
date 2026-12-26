@@ -64,7 +64,7 @@ static func icon(n: String) -> Texture2D:
 var grade: ColorRect
 
 func _ready() -> void:
-	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	touch = on_phone()
 	for p in powers:
 		tex.append(icon("i_" + p.item))
 	coin_t = icon("i_coin")
@@ -144,6 +144,9 @@ func speech(s: Vector2, al: float, floor_y: float) -> void:
 			paint.draw_string(cinzel, k + Vector2(0, 20), "E", HORIZONTAL_ALIGNMENT_CENTER, 30, 16, Color(1, 1, 1, al))
 
 ## One line that is always made small enough to fit.
+static func on_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "phone" in OS.get_cmdline_user_args()
+
 func fit(f: Font, s: String, size: int, room: float) -> int:
 	while size > 14 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
 		size -= 1
@@ -189,13 +192,13 @@ func slot(i: int) -> Vector2:
 func pads() -> Dictionary:
 	var s := paint.size
 	var d := {"jump": [Vector2(s.x - 70, s.y - 150), 44, "Jump"], "hit": [Vector2(s.x - 165, s.y - 90), 54, "Strike"], "roll": [Vector2(s.x - 280, s.y - 62), 40, "Roll"], "block": [Vector2(s.x - 62, s.y - 52), 38, "Block"], "use": [Vector2(s.x - 280, s.y - 148), 36, "Use"]}
-	d["map"] = [Vector2(s.x - 110, 210), 26, "Map"]
-	d["esc"] = [Vector2(44, 170), 26, "Menu"]
-	d["diary"] = [Vector2(110, 170), 28, "Diary"]
-	d["help"] = [Vector2(176, 170), 26, "Help"]
-	d["guide"] = [Vector2(s.x - 178, 210), 30, "Guide"]
+	d["map"] = [Vector2(s.x - 72, 224), 32, "Map"]
+	d["esc"] = [Vector2(50, 172), 32, "Menu"]
+	d["diary"] = [Vector2(124, 172), 32, "Diary"]
+	d["help"] = [Vector2(198, 172), 32, "Help"]
+	d["guide"] = [Vector2(s.x - 148, 224), 32, "Guide"]
 	if can_ride:
-		d["ride"] = [Vector2(s.x - 190, s.y - 215), 34, "Ride"]
+		d["ride"] = [Vector2(s.x - 190, s.y - 215) if show_play < 0.5 else Vector2(s.x - 474, s.y - 100), 34, "Ride"]
 	if show_play > 0.5:
 		d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Snack"]
 		d["swap"] = [Vector2(s.x - 380, s.y - 60), 30, "Swap"]
@@ -286,7 +289,7 @@ func on_draw() -> void:
 			var on: bool = k in held.values()
 			Look.dot(paint, p[k][0], p[k][1], Color(0.05, 0.08, 0.16, 0.65 if not on else 0.95))
 			paint.draw_arc(p[k][0], p[k][1], 0, TAU, 40, Color(GOLD, 0.9), 2.5, true)
-			paint.draw_string(spectral, p[k][0] + Vector2(-50, 7), p[k][2], HORIZONTAL_ALIGNMENT_CENTER, 100, 19, Color("fff2d0"))
+			paint.draw_string(spectral, p[k][0] + Vector2(-50, 6), p[k][2], HORIZONTAL_ALIGNMENT_CENTER, 100, fit(spectral, p[k][2], 20, p[k][1] * 2 - 14), Color("fff2d0"))
 	if flash > 0:
 		paint.draw_rect(Rect2(Vector2.ZERO, s), Color(0.85, 0.94, 1, flash * 0.75))
 
@@ -297,7 +300,7 @@ func todo_card(s: Vector2) -> void:
 	var w := 236.0
 	var o := Vector2(22, 66 if show_play < 0.5 else 164)
 	if touch:
-		o.y += 130
+		o.y += 152 if show_play < 0.5 else 62
 	card(Rect2(o, Vector2(w, 34 + h * todo.size())), Color("fff5dc", 0.90), Color("d59a3e"), 16, 3)
 	card(Rect2(o + Vector2(10, -13), Vector2(108, 28)), Color("b8472f"), Color("ffe3a6"), 13, 2)
 	paint.draw_string(cinzel, o + Vector2(10, 7), "To do", HORIZONTAL_ALIGNMENT_CENTER, 108, 16, Color.WHITE)
@@ -653,7 +656,7 @@ func _input(e: InputEvent) -> void:
 			zoom += 0.12
 		elif e.button_index == MOUSE_BUTTON_LEFT and big_map:
 			map_tap = e.position
-	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif e is InputEventMouseMotion and not touch and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask != 0 and not asking and not big_map):      # some browsers do not lend the mouse: then drag
 		look += e.relative
 	elif e is InputEventScreenDrag and e.index == stick_id:
 		stick = ((e.position - stick_from) / 65.0).limit_length(1)

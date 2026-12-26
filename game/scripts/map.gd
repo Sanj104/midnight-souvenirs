@@ -444,7 +444,11 @@ func _process(dt: float) -> void:
 			set_process(false)
 	queue_redraw()
 
+## Wide windows are filled; in a narrow one the whole width is shown, so that every place can be reached.
 func view() -> Transform2D:
+	if size.x / size.y < 1.62:
+		var k := size.x / 1280.0
+		return Transform2D(0, Vector2(k, k), 0, Vector2(0, maxf(56.0, (size.y - 130.0 - 720 * k) / 2)))
 	var s := maxf(size.x / 1280.0, size.y / 720.0)
 	var o := Vector2((size.x - 1280 * s) / 2, minf(0.0, (size.y - 720 * s) / 2) - 16)
 	return Transform2D(0, Vector2(s, s), 0, o)
@@ -469,6 +473,10 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("17508c"))
 	var m := view()
 	draw_set_transform_matrix(m)
+	if m.origin.y > 0:          # more sea above and below
+		var far := size.y / m.get_scale().y
+		draw_texture_rect_region(world, Rect2(0, -far, 1280, far + 1), Rect2(0, 2, world.get_width(), 4))
+		draw_texture_rect_region(world, Rect2(0, 745, 1280, far), Rect2(0, world.get_height() - 6, world.get_width(), 4))
 	draw_texture_rect(world, Rect2(0, 0, 1280, 746), false)
 	# slow clouds and their shadows
 	for i in 7:

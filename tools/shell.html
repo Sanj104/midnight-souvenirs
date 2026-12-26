@@ -26,7 +26,7 @@ addEventListener("contextmenu",e=>e.preventDefault());
  m.textContent="Opening the travel diary...";f.style.width="100%";
  const e=new Engine(CFG);const real=window.fetch;window.fetch=(u,o)=>real(String(u).includes("index.wasm")||(u&&u.url&&u.url.includes("index.wasm"))?wasm:u,o);
  await e.init("index");window.fetch=real;await e.preloadFile(pck,"index.pck");
- await e.start({args:["--main-pack","index.pck"],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();
+ await e.start({args:["--main-pack","index.pck",...(location.hash=="#clock"?["--","clock"]:[])],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();
  addEventListener("beforeunload",ev=>{ev.preventDefault();ev.returnValue=""});
 }catch(e){console.error(e);m.textContent="The game could not load. Check your internet and refresh the page. ("+e+")"}})();
 </script></body></html>
