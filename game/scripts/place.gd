@@ -5192,7 +5192,7 @@ func draw_overlay() -> void:
 	if hud.bars > 0.3:
 		return
 	var gold := Color("d9b46a")
-	if not busy and room in ["", "house", "hall"] and not boss_on:
+	if not busy and room in ["", "house", "hall"] and not boss_on and hud.banner.t > hud.banner.life - 0.6:
 		name_tags(o)
 	for q in numbers:
 		if cam.is_position_behind(q[0]):
@@ -5329,7 +5329,7 @@ func door_tags(o: Control) -> void:
 	if halls:
 		var d: float = halls.door.p.distance_to(pos)
 		var far := 75.0 if not is_night else 30.0
-		door_tag(o, halls.door.p + Vector3(0, 3.5 + d * 0.03, 0), halls.plan.tag, "Go inside" if not P.hall.prize else "Explored", clampf((far - d) / 12.0, 0, 1), Color("8a2f24"))
+		door_tag(o, halls.door.p + Vector3(0, 3.5 + d * 0.03, 0), halls.plan.tag, "Go inside" if not P.hall.prize else "Explored", clampf((far - d) / 12.0, 0, 1) * clampf((d - 3.0) / 1.5, 0, 1), Color("8a2f24"))
 	if is_night:
 		return
 	var best = null
