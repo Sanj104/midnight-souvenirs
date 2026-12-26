@@ -129,7 +129,7 @@ func _initialize():
 	G = root.get_node("Game"); G.reset(); G.data.place = id; var idx = load("res://scripts/lore.gd").ORDER.find(id)
 	for u in G.data.up: G.data.up[u] = mini(4, idx / 3)
 	var only = a[2] if a.size() > 2 else ""
-	if only != "":
+	if only != "" and only != "day":
 		var P = G.place_data(id); P.stage = 2 if only in ["boss", "avg"] else 1; P.found = ["secret"] if only != "avg" else []; P.secret = true
 		for f in JSON.parse_string(FileAccess.get_file_as_string("res://world/%s/place.json" % id)).finds: P.found.append(f.id)
 		if only in ["boss", "avg"]: P.trials = [0, 1, 2]
@@ -137,8 +137,9 @@ func _initialize():
 	while S.busy: await step()
 	var c0 = G.data.coins
 	# ---- day
-	if only == "":
+	if only == "" or only == "day":
 		if not await whole_day(c0): return
+	if only == "day": print("PASS ", id, " day, minutes ", snapped(T / 60, .1), ", jams ", jams, ", bodies ", S.folk.filter(func(f): return f.n != null).size()); quit(); return
 	var n0 = T
 	# ---- trials
 	for q in S.trials:
