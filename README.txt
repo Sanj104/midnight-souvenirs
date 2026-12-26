@@ -47,3 +47,13 @@ IF IT FEELS SLOW
 The game watches its own speed and makes the picture lighter by itself. You can also press Esc and choose
 Picture: Light or Fastest. On a laptop with two graphics chips: Windows Settings, System, Display, Graphics,
 add MidnightSouvenirs.exe and choose High performance.
+
+
+NEW: MOVING
+Space twice jumps higher. Hold Space while you fall to float down under your parasol. Jump at a low wall to climb it.
+Mouse wheel (or two fingers on a phone): camera nearer or farther. Esc, Settings: picture, people, camera speed, music.
+
+NEW: CALM ROOMS
+Every place has a great building with rooms, a riddle, true stories and a treasure. In most places, stairs behind the
+last door lead down to the dangerous halls with the lost power.
+The rooms, the parasol, climbing and the phone page were first made by Rakshitha E for version 2 of this game.
