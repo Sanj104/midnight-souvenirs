@@ -37,18 +37,37 @@ const LAMPS := "
 global uniform float night_g; global uniform sampler2D lamps_g : filter_nearest, repeat_disable;
 vec3 lampglow(vec3 w, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<14;i++){ vec4 p = texelFetch(lamps_g, ivec2(i,0), 0); vec4 c = texelFetch(lamps_g, ivec2(i,1), 0); if(c.a < .01) break; vec3 d = p.xyz - w; float l = length(d); float f = clamp(1. - l/p.w, 0., 1.); f *= f; s += c.rgb*c.a*f*(.3+.7*clamp(dot(n, d/max(l,.001))*.7+.3, 0., 1.)); } return s; }
 "
-const SKIN_LIGHT := "
-void light(){ float nl = dot(NORMAL, LIGHT); float k = smoothstep(-.02,.10,nl)*mix(ATTENUATION,1.,.10); vec3 shade = mix(vec3(.50,.44,.58), vec3(.98), k); DIFFUSE_LIGHT += shade*mix(max(ATTENUATION,.35),1.,.2)*LIGHT_COLOR*.3183*.92; }"
-const LINE := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; varying vec3 c; void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.0008, .0010, .007); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; } void fragment(){ ALBEDO = mix(vec3(.10,.045,.05), vec3(.012,.012,.03), night_g); }"
-static var body_shader: Shader
-static var eye_shader: Shader
-static var hair_shader: Shader
-static var extra_shader: Shader
+const BODY := "
+uniform sampler2D tex : filter_linear_mipmap; uniform float aura = 0.; varying vec3 w; varying vec3 tint; varying flat float hair; varying float skin;
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; tint = COLOR.rgb*mix(vec3(.74,.69,.80), vec3(1.), UV2.y); hair = step(.5,UV2.x)*step(UV2.x,.8); skin = 1.-smoothstep(.0,.2,UV2.x); }
+void fragment(){
+	if(!FRONT_FACING) NORMAL = -NORMAL;
+	vec3 a = pow(texture(tex, UV).rgb*tint, vec3(1.55)); ALBEDO = a; ROUGHNESS = 1.; SPECULAR = 0.;
+	vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float fr = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	float rim = smoothstep(.58,.82,fr)*smoothstep(-.35,.7,nw.y);
+	EMISSION = rim*(a*.55+.045)*mix(vec3(1.,.95,.84), vec3(.42,.66,1.15), night_g)*mix(.42,.8,night_g) + a*night_g*.12 + smoothstep(.55,.75,fr)*aura*vec3(.2,.9,1.3)*.35;
+	if(night_g > .02) EMISSION += a*lampglow(w,nw);
+	SSS_STRENGTH = 0.; BACKLIGHT = vec3(skin, hair, 0.);
+}
+void light(){
+	float nl = dot(NORMAL, LIGHT); float at = mix(ATTENUATION, 1., .16);
+	float k = smoothstep(-.10,.26,nl)*at; float edge = smoothstep(-.30,.0,nl)*(1.-smoothstep(.02,.34,nl));
+	vec3 shade = mix(vec3(.47,.43,.60), vec3(1.), k) + edge*at*BACKLIGHT.x*vec3(.20,.035,.0);
+	float up = clamp(dot(normalize(LIGHT+VIEW), NORMAL), 0., 1.); shade += BACKLIGHT.y*pow(up,26.)*.28*at;
+	DIFFUSE_LIGHT += shade*LIGHT_COLOR*.3183*.94;
+}"
+const INK := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; uniform sampler2D tex : filter_linear_mipmap; varying flat vec3 c;
+void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.00058, .0010, .0050); c = pow(textureLod(tex, UV, 3.).rgb*COLOR.rgb, vec3(1.7)); c = c*c*.34+vec3(.016,.008,.014); c *= mix(1.,.4,night_g); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; }
+void fragment(){ ALBEDO = c; }"
+const LINE := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.0008, .0010, .007); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; } void fragment(){ ALBEDO = mix(vec3(.10,.045,.05), vec3(.012,.012,.03), night_g); }"
 static var line_mat: ShaderMaterial
+static var body_shader: Shader
+static var line_shader: Shader
 static var family := {}
 var human := false
 var skel: Skeleton3D
 var skin_mesh: MeshInstance3D
+var robe := 1.0                # long clothes take shorter steps
 var mats := []
 var o := {}
 var L1 := 0.391
@@ -70,40 +89,29 @@ static func person(n: String) -> Dictionary:
 	if family.has(n):
 		return family[n]
 	if not body_shader:
-		body_shader = code("shader_type spatial;\n" + LAMPS + "
-uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic; uniform float aura = 0.; varying vec3 w; varying float sk;
-void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; sk = COLOR.g; }
-void fragment(){ vec3 a = texture(tex, UV).rgb; ALBEDO = a*mix(1., COLOR.r, .5); ROUGHNESS = 1.; SPECULAR = 0.; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.72,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.35; EMISSION = a*lampglow(w,nw) + a*rim*mix(vec3(.16),vec3(.20,.34,.62),night_g)*smoothstep(-.3,.8,nw.y) + a*.10*night_g + rim*aura*vec3(.2,.9,1.3); }" + SKIN_LIGHT)
-		eye_shader = code("shader_type spatial;\n" + LAMPS + "
-uniform sampler2D tex : source_color, filter_linear_mipmap; varying vec3 w; varying vec3 c;
-void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.7)); }
-void fragment(){ vec4 t = texture(tex, UV); vec3 a = mix(t.rgb*1.05, t.rgb*c*2.6, t.a); ALBEDO = a; ROUGHNESS = .12; SPECULAR = .5; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; EMISSION = a*lampglow(w,nw)*.8 + a*.10; vec3 r = reflect(-VIEW, NORMAL); EMISSION += vec3(.75)*smoothstep(.93,.96,dot(normalize(r), normalize(vec3(-.35,.62,.7)))); }")
-		hair_shader = code("shader_type spatial;\nrender_mode cull_disabled;\n" + LAMPS + "
-varying vec3 w; varying vec3 c;
-void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.55)); }
-void fragment(){ if(!FRONT_FACING) NORMAL = -NORMAL; ALBEDO = c; ROUGHNESS = 1.; SPECULAR = 0.; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.74,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.3; EMISSION = c*lampglow(w,nw) + (c+.03)*rim*mix(vec3(.25),vec3(.25,.40,.70),night_g)*smoothstep(-.2,.7,nw.y) + c*.12*night_g; }" + SKIN_LIGHT)
-		extra_shader = hair_shader
-		if not line_mat:
-			line_mat = ShaderMaterial.new(); line_mat.shader = code(LINE)
-	var ms := []
-	for q in [[body_shader, "res://world/hum/%s.jpg" % n], [eye_shader, ""], [hair_shader, ""], [extra_shader, ""]]:
-		var m := ShaderMaterial.new()
-		m.shader = q[0]
-		if q[1] != "":
-			m.set_shader_parameter("tex", load(q[1]))
-		m.next_pass = line_mat
-		ms.append(m)
+		body_shader = code("shader_type spatial;\nrender_mode cull_disabled;\n" + LAMPS + BODY)
+		line_shader = code(INK)
+	var near := ShaderMaterial.new()
+	near.shader = body_shader
+	near.set_shader_parameter("tex", load("res://world/hum/%s.jpg" % n))
+	var far: ShaderMaterial = near.duplicate()      # beyond a few steps nobody sees the ink line
+	var ink := ShaderMaterial.new()
+	ink.shader = line_shader
+	ink.set_shader_parameter("tex", near.get_shader_parameter("tex"))
+	near.next_pass = ink
+	var ms := [near, far]
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/hum/%s.json" % n))
 	var joints := {}
 	for k in info.o:
 		joints[k] = Vector3(info.o[k][0], info.o[k][1], info.o[k][2])
-	family[n] = {"scene": load("res://world/hum/%s.glb" % n), "mats": ms, "o": joints, "top": info.top}
+	family[n] = {"scene": load("res://world/hum/%s.glb" % n), "mats": ms, "o": joints, "top": info.top, "robe": info.get("robe", 1.0)}
 	return family[n]
 
 func become(n: String) -> void:
 	human = true
 	var K := person(n)
 	o = K.o
+	robe = K.robe
 	mats = K.mats
 	L1 = o.thighF.y - o.shinF.y
 	L2 = o.shinF.y
@@ -112,22 +120,18 @@ func become(n: String) -> void:
 	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
 	skin_mesh = rig.find_children("*", "MeshInstance3D", true, false)[0]
 	for i in skin_mesh.mesh.get_surface_count():
-		var nm: String = skin_mesh.mesh.surface_get_material(i).resource_name
-		skin_mesh.set_surface_override_material(i, mats[["body", "eye", "hair", "extra"].find(nm)])
-		if nm == "eye":   # a villain: glowing eyes and its own hit flash
-			var em := StandardMaterial3D.new()
-			em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			em.cull_mode = BaseMaterial3D.CULL_DISABLED
-			em.albedo_color = Color(GLOW[n][0]) if GLOW.has(n) else Color.WHITE
-			skin_mesh.set_surface_override_material(i, em)
-			set_meta("eye", em)
-			villain = true
+		if skin_mesh.mesh.surface_get_material(i).resource_name != "eye":
+			continue
+		villain = true      # glowing eyes and its own hit flash
+		var em := StandardMaterial3D.new()
+		em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		em.cull_mode = BaseMaterial3D.CULL_DISABLED
+		em.albedo_color = Color(GLOW[n][0]) if GLOW.has(n) else Color.WHITE
+		skin_mesh.set_surface_override_material(i, em)
+		set_meta("eye", em)
 	if villain:
-		mats = mats.duplicate()
-		mats[0] = mats[0].duplicate()
-		for i in skin_mesh.mesh.get_surface_count():
-			if skin_mesh.mesh.surface_get_material(i).resource_name == "body":
-				skin_mesh.set_surface_override_material(i, mats[0])
+		mats = mats.map(func(q): return q.duplicate())
+	inked(true)
 	skin_mesh.extra_cull_margin = 1.0
 	for q in [["torso", "hip"], ["head", "torso"], ["uarmF", "hip"], ["farmF", "uarmF"], ["uarmB", "hip"], ["farmB", "uarmB"], ["thighF", "hip"], ["shinF", "thighF"], ["footF", "shinF"], ["thighB", "hip"], ["shinB", "thighB"], ["footB", "shinB"]]:
 		var d := Node3D.new()
@@ -136,6 +140,12 @@ func become(n: String) -> void:
 		parts[q[0]] = d
 	if not villain:
 		set_meta("eye", StandardMaterial3D.new())
+
+## Close people get an ink outline, distant ones do without it.
+func inked(on: bool) -> void:
+	for i in skin_mesh.mesh.get_surface_count():
+		if skin_mesh.mesh.surface_get_material(i).resource_name != "eye":
+			skin_mesh.set_surface_override_material(i, mats[0 if on else 1])
 
 ## Moves the joints, then hands them to the skin.
 func move_body(dt: float) -> void:
@@ -154,7 +164,7 @@ func move_body(dt: float) -> void:
 		var li := 6 if s == "F" else 8
 		var sh: Vector3 = o["uarm" + s] - o.hip
 		P["uarm" + s].position = P.torso.basis * sh + Vector3(0, br * 0.003, 0)
-		P["uarm" + s].rotation = Vector3(-0.05 * side, -sway * 0.13, -lean + a.call(ai))
+		P["uarm" + s].rotation = Vector3(-0.17 * side, -sway * 0.13, -lean + a.call(ai))
 		P["farm" + s].rotation.z = a.call(ai + 1)
 		P["thigh" + s].rotation.z = a.call(li)
 		P["shin" + s].rotation.z = -a.call(li + 1)
@@ -366,7 +376,8 @@ func pose(n: String) -> void:
 func stride(amp: float) -> void:
 	var s := sin(phase)
 	var c := cos(phase)
-	var A := lerpf(27, 50, amp)
+	amp *= robe
+	var A := lerpf(27, 50, amp) * (0.55 + 0.45 * robe)
 	var K := lerpf(40, 86, amp)
 	goal = [lerpf(4, 16, amp), -lerpf(2, 8, amp), -lerpf(24, 50, amp) * s + 6, lerpf(24, 84, amp), lerpf(24, 50, amp) * s + 6, lerpf(24, 84, amp),
 		A * s + 6, 9 + K * maxf(0, c), -A * s + 6, 9 + K * maxf(0, -c)]
