@@ -2,6 +2,7 @@ extends Node3D
 ## Maldives as one continuous 3D place: hotel, balcony, garden, cafe, shops, beach, bridge, lighthouse.
 ## The time of day follows how far you have walked, so light never jumps.
 const Hero3 := preload("res://scripts/hero3d.gd")
+const Look := preload("res://scripts/look.gd")
 const Hud := preload("res://scripts/hud2d.gd")
 const W := "res://world/"
 const SEA := -1.9
@@ -135,9 +136,7 @@ func set_goal() -> void:
 # ------------------------------------------------------------ building the world
 
 func shader(code: String) -> Shader:
-	var s := Shader.new()
-	s.code = code
-	return s
+	return Look.shader(code)
 
 var paint_shader: Shader
 var glow_shader: Shader
@@ -228,10 +227,7 @@ func keep(m: ShaderMaterial) -> ShaderMaterial:
 	return m
 
 func tex(n: String) -> Texture2D:
-	for e in [".jpg", ".png"]:
-		if ResourceLoader.exists(W + n + e):
-			return load(W + n + e)
-	return null
+	return Look.tex(n)
 
 func make_world() -> void:
 	var plain := ImageTexture.create_from_image(Image.create_from_data(1, 1, false, Image.FORMAT_RGB8, PackedByteArray([255, 255, 255])))
@@ -392,13 +388,14 @@ void fragment(){
 func leaf_shader(t2: Texture2D, front := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = shader("shader_type spatial;\nrender_mode specular_disabled, cull_disabled;\n" + COMMON + "
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform float px=0.; uniform float py=0.; uniform float push=0.; uniform float front=0.; uniform vec3 tone=vec3(1.); varying vec3 w; varying float sh;
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable; uniform float px=0.; uniform float py=0.; uniform float push=0.; uniform float front=0.; uniform vec3 tone=vec3(1.); global uniform vec4 hero_g; uniform sampler2D nz : repeat_enable, filter_nearest; varying vec3 w; varying float sh;
 void vertex(){ vec3 q=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; float k=COLOR.g; VERTEX.x+=(sin(TIME*1.5+q.x*.8+q.y)*.05+sin(TIME*3.1+q.x*2.3+q.z)*.02)*k; VERTEX.y+=sin(TIME*1.9+q.x*1.3)*.022*k; float d=length(vec2(q.x-px,q.y-py-.8)); VERTEX.x+=sign(q.x-px)*exp(-d*d*2.2)*push*.16*step(-1.7,q.z); w=q; sh=COLOR.r; }
-void fragment(){ vec4 c=texture(tex,UV); if(c.a<.45) discard; if(front>.5){ float f=smoothstep(1.1,2.6,abs(w.x-px)); if(f<fract(52.98*fract(dot(floor(FRAGCOORD.xy),vec2(.0671,.00584))))) discard; }
+void fragment(){ vec4 c=texture(tex,UV); if(c.a<.45) discard; " + Look.SEE + " if(front>.5){ float f=smoothstep(1.1,2.6,abs(w.x-px)); if(f<fract(52.98*fract(dot(floor(FRAGCOORD.xy),vec2(.0671,.00584))))) discard; }
 	if(!FRONT_FACING) NORMAL=-NORMAL; vec3 a=c.rgb*mix(.42,1.15,sh)*mix(1.,.62,front)*tone; ALBEDO=a; ROUGHNESS=1.; EMISSION=a*lampglow(w,normalize(vec3(0.,.5,1.)))*.8+a*vec3(.02,.35,.42)*midnight*.6; }
 void light(){ float nl=dot(NORMAL,LIGHT); DIFFUSE_LIGHT+=(max(nl,0.)*.75+.25*smoothstep(-.8,.6,nl))*mix(.18,1.,ATTENUATION)*LIGHT_COLOR*.3183; }")
 	m.set_shader_parameter("tex", t2)
 	m.set_shader_parameter("front", float(front))
+	m.set_shader_parameter("nz", Look.noise())
 	keep(m)
 	tree_leaves.append(m)
 	return m

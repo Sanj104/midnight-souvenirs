@@ -47,7 +47,7 @@ void fragment(){
 	float rim = smoothstep(.58,.82,fr)*smoothstep(-.35,.7,nw.y);
 	EMISSION = rim*(a*.55+.045)*mix(vec3(1.,.95,.84), vec3(.42,.66,1.15), night_g)*mix(.42,.8,night_g) + a*night_g*.12 + smoothstep(.55,.75,fr)*aura*vec3(.2,.9,1.3)*.35;
 	if(night_g > .02) EMISSION += a*lampglow(w,nw);
-	SSS_STRENGTH = 0.; BACKLIGHT = vec3(skin, hair, 0.);
+	BACKLIGHT = vec3(skin, hair, 0.);
 }
 void light(){
 	float nl = dot(NORMAL, LIGHT); float at = mix(ATTENUATION, 1., .16);
@@ -59,6 +59,8 @@ void light(){
 const INK := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; uniform sampler2D tex : filter_linear_mipmap; varying flat vec3 c;
 void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.00058, .0010, .0050); c = pow(textureLod(tex, UV, 3.).rgb*COLOR.rgb, vec3(1.7)); c = c*c*.34+vec3(.016,.008,.014); c *= mix(1.,.4,night_g); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; }
 void fragment(){ ALBEDO = c; }"
+const SKIN_LIGHT := "
+void light(){ float nl = dot(NORMAL, LIGHT); float k = smoothstep(-.02,.10,nl)*mix(ATTENUATION,1.,.10); vec3 shade = mix(vec3(.50,.44,.58), vec3(.98), k); DIFFUSE_LIGHT += shade*mix(max(ATTENUATION,.35),1.,.2)*LIGHT_COLOR*.3183*.92; }"
 const LINE := "shader_type spatial; render_mode unshaded, cull_front, shadows_disabled; global uniform float night_g; void vertex(){ vec4 v = MODELVIEW_MATRIX*vec4(VERTEX,1.); vec3 n = normalize(MODELVIEW_NORMAL_MATRIX*NORMAL); v.xyz += n*clamp(-v.z*.0008, .0010, .007); POSITION = COLOR.a < .5 ? vec4(0.,0.,-9.,1.) : PROJECTION_MATRIX*v; } void fragment(){ ALBEDO = mix(vec3(.10,.045,.05), vec3(.012,.012,.03), night_g); }"
 static var line_mat: ShaderMaterial
 static var body_shader: Shader

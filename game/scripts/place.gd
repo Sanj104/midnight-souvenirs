@@ -38,7 +38,6 @@ var day_clock := 0.0
 var overlay: Control
 var map_tex: Texture2D
 var grass: MultiMeshInstance3D
-var grass_at := Vector3.INF
 var bursts := []
 var folk := []
 var hitlist := []
@@ -50,6 +49,10 @@ var wave: MeshInstance3D
 var danger := 0.0
 var fallen := 0
 
+var high_tex: ImageTexture
+var haze: ShaderMaterial          # the far away hills
+var walls := []                   # building groups that can turn see-through: [node, middle, reach, see-through material]
+var see_k := 0.0
 var kit_mesh := {}
 var leaf_mats := {}
 var decks_round := []
@@ -67,6 +70,11 @@ func hgt(x: float, z: float) -> float:
 	var k := j * n + i
 	return lerpf(lerpf(hmap[k], hmap[k + 1], a), lerpf(hmap[k + n], hmap[k + n + 1], a), b)
 
+## Phones and the lighter picture settings use half-size surface pictures.
+func small_pics() -> bool:
+	var q := int(Game.data.pic) if int(Game.data.pic) >= 0 else int(Game.data.pic_auto)
+	return q >= 2 or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
 func slope(x: float, z: float) -> Vector3:
 	return Vector3(hgt(x - 0.7, z) - hgt(x + 0.7, z), 1.4, hgt(x, z - 0.7) - hgt(x, z + 0.7)).normalized()
 
@@ -75,9 +83,10 @@ func big_sky() -> void:
 	sky.shader = shader("
 shader_type sky;
 uniform vec3 top : source_color; uniform vec3 hor : source_color; uniform vec3 glowc : source_color; uniform float night=0.; uniform float dusk=0.; uniform vec3 sund=vec3(0.,1.,0.); uniform vec3 moond=vec3(0.,-1.,0.); uniform vec3 hi:source_color; uniform vec3 lo:source_color; uniform float suny=0.; uniform float moony=0.; uniform float storm=0.; uniform float aurora=0.;
+uniform sampler2D nz : repeat_enable, filter_linear;
 float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*n(p); p=p*2.03+vec2(17.,9.); a*=.5; } return s; }
+float n(vec2 p){ return textureLod(nz,p*.125,0.).g; }
+float fbm(vec2 p){ return textureLod(nz,p*.25,0.).r*.62+textureLod(nz,p*.61+vec2(.37,.11),0.).g*.30; }
 void sky(){
 	vec3 d=EYEDIR; float y=max(d.y,0.); vec3 c=mix(hor,top,pow(y,.48)); float sd=dot(d,sund);
 	c+=glowc*(pow(max(sd,0.),7.)*.32*(.35+dusk)+pow(max(sd,0.),160.)*.5)*(1.-night); c=mix(c,vec3(1.5,1.3,1.)*mix(vec3(1.),glowc,dusk),smoothstep(.99935,.9995,sd)*(1.-night));
@@ -87,6 +96,7 @@ void sky(){
 	if(aurora>0. && d.y>.02){ vec2 u=d.xz/(d.y+.25); float a=0.; for(int i=0;i<3;i++){ float k=float(i); float x=n(vec2(u.x*1.1+k*3.1,TIME*.05+k))*2.4+n(vec2(u.x*3.+TIME*.12,k))*.5-1.2+k*.75; a+=exp(-abs(u.y-x)*5.)*(.55+.45*n(vec2(u.x*14.+TIME*.6,k*9.))); } c+=mix(vec3(.15,1.,.55),vec3(.55,.3,1.),smoothstep(.15,.75,d.y))*a*.55*aurora*night*smoothstep(.02,.2,d.y); }
 	COLOR=c;
 }")
+	sky.set_shader_parameter("nz", Look.noise())
 
 func add_solid(kind: String, x: float, z: float, a: float, b: float, yaw: float, y0: float, y1: float) -> void:
 	var s := [kind, Vector2(x, z), a, b, yaw, y0, y1]
@@ -145,9 +155,11 @@ func leaf_mesh(list: Array, rng: RandomNumberGenerator, cards := 7) -> ArrayMesh
 				st.add_vertex(p)
 	return st.commit()
 
-func many(mesh: Mesh, xs: Array, mat: Material = null, reach := 0.0, shadow := true) -> MultiMeshInstance3D:
+func many(mesh: Mesh, xs: Array, mat: Material = null, reach := 0.0, shadow := true, toned := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = toned      # the light renderer needs both or none of these two
+	mm.use_colors = toned
 	mm.mesh = mesh
 	mm.instance_count = xs.size()
 	for i in xs.size():
@@ -211,7 +223,7 @@ func palm_mesh(rng: RandomNumberGenerator) -> Array:
 			prev = cur
 	return [tr.commit(), fr.commit()]
 
-func near_far(mesh: Mesh, xs: Array, mat: Material, reach: float, shadow := true) -> void:
+func near_far(mesh: Mesh, xs: Array, mat: Material, reach: float, shadow := true, toned := false) -> MultiMeshInstance3D:
 	# visibility ranges measure from the middle of each group, so centre the group on its members
 	var c := Vector3.ZERO
 	for x3 in xs:
@@ -220,8 +232,9 @@ func near_far(mesh: Mesh, xs: Array, mat: Material, reach: float, shadow := true
 	var moved := []
 	for x3 in xs:
 		moved.append(Transform3D(x3.basis, x3.origin - c))
-	var m := many(mesh, moved, mat, reach, shadow)
+	var m := many(mesh, moved, mat, reach, shadow, toned)
 	m.position = c
+	return m
 
 func make_fx() -> void:
 	dome = MeshInstance3D.new()
@@ -335,6 +348,10 @@ func paint_time() -> void:
 	sky.set_shader_parameter("lo", Color(DAY[i][9]).lerp(Color(DAY[i + 1][9]), k))
 	sea.set_shader_parameter("orb", d)
 	sea.set_shader_parameter("glowc", sun.light_color)
+	haze.set_shader_parameter("orb", d)
+	haze.set_shader_parameter("sunc", sun.light_color)
+	haze.set_shader_parameter("night", smoothstep(0.62, 0.92, tod))
+	haze.set_shader_parameter("hor", Color(DAY[i][2]).lerp(Color(DAY[i + 1][2]), k))
 	env.fog_density = (0.0011 + 0.0011 * smoothstep(0.7, 1.0, tod)) * look.fog
 	night_tint()
 
@@ -379,9 +396,11 @@ func orbit(dt: float, snap := false) -> void:
 	var eye := pos + Vector3(0, 1.22 if hero.human else 1.52, 0) + right * 0.34
 	var back := (-fwd * cos(cam_pitch) + Vector3(0, sin(cam_pitch), 0))
 	var dist := cam_dist * (0.62 if room == "house" else 1.0) + (1.2 if is_night else 0.0) * danger + (3.4 if boss_on else 0.0) + (1.8 if not riding.is_empty() else 0.0)
+	see_k = move_toward(see_k, 1.0 if room == "" else 0.0, dt * 3)
+	RenderingServer.global_shader_parameter_set("hero_g", Vector4(pos.x, pos.y + 1.0, pos.z, see_k))
 	for i in 12:
 		var q := eye + back * dist * (i + 1) / 12.0
-		if (room == "" and q.y < hgt(q.x, q.z) + 0.3) or blocked(q):
+		if (room == "" and q.y < hgt(q.x, q.z) + 0.3) or (room != "" and blocked(q)):
 			dist = maxf(0.9, dist * i / 12.0)
 			break
 	var want := eye + back * dist
@@ -744,9 +763,11 @@ func _ready() -> void:
 	step = W0.step
 	half = W0.half
 	var raw := FileAccess.get_file_as_bytes(dir + "height.bin")
-	hmap.resize(n * n)
-	for i in n * n:
-		hmap[i] = raw.decode_u16(i * 2) * 0.005 - 40.0
+	var high := Image.create_from_data(n, n, false, Image.FORMAT_RH, raw)
+	high_tex = ImageTexture.create_from_image(high)
+	high.convert(Image.FORMAT_RF)
+	hmap = high.get_data().to_float32_array()
+	Look.limit(small_pics())
 	splat = (load(dir + "splat.png") as Texture2D).get_image()
 	if splat.is_compressed():
 		splat.decompress()
@@ -763,6 +784,7 @@ func _ready() -> void:
 	sky.set_shader_parameter("aurora", float(look.get("aurora", 0.0)))
 	make_terrain()
 	big_sea()
+	far_land()
 	clocked("land")
 	load_kits()
 	clocked("kits")
@@ -771,12 +793,15 @@ func _ready() -> void:
 	grow()
 	clocked("plants")
 	cast()
+	clocked("people")
 	make_sound()
 	make_fx()
 	make_more_fx()
 	scatter_money()
+	clocked("fx, coins")
 	set_finds()
 	set_trials()
+	clocked("finds")
 	cam = Camera3D.new()
 	cam.fov = 62
 	cam.near = 0.12
@@ -803,6 +828,7 @@ func _ready() -> void:
 	orbit(1.0, true)
 	if P.stage > 0:
 		wake_night()
+	clocked("hud")
 	make_doors()
 	place_rides()
 	place_charms()
@@ -932,7 +958,6 @@ func restore() -> void:
 		for i in N.dead:
 			foes[int(i)].dead = true
 			foes[int(i)].t = 9.0
-	grass_at = Vector3.INF
 	orbit(1.0, true)
 
 func _notification(what: int) -> void:
@@ -1174,7 +1199,8 @@ func set_quality() -> void:
 	vp.scaling_3d_scale = [1.0, 0.85, 0.7, 0.55][level]
 	vp.msaa_3d = Viewport.MSAA_2X if level < 2 else Viewport.MSAA_DISABLED
 	sun.shadow_enabled = level < 3
-	grass_at = Vector3.INF
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level == 0 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	grass_size()
 	paint_t = 0
 
 func _exit_tree() -> void:
@@ -1379,78 +1405,93 @@ func ground_at(x2: float, z2: float) -> Color:
 func make_terrain() -> void:
 	var m := ShaderMaterial.new()
 	keep(m)
-	m.shader = shader("shader_type spatial;\nrender_mode specular_disabled;\n" + COMMON + "
-uniform sampler2D splat : filter_linear, repeat_disable; uniform sampler2D sand : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D rock : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D pave : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform vec3 t0:source_color=vec3(1.); uniform vec3 t1:source_color=vec3(1.); uniform vec3 t2:source_color=vec3(1.); uniform vec3 t3:source_color=vec3(1.); uniform float snowy=0.; uniform float wetn=0.; varying vec3 w; varying vec3 nn;
-void vertex(){ w=VERTEX; nn=NORMAL; }
+	var top_part := "shader_type spatial;\nrender_mode specular_disabled;\n" + COMMON + "
+uniform sampler2D high : filter_nearest, repeat_disable; uniform sampler2D nz : repeat_enable, filter_linear_mipmap; uniform sampler2D splat : filter_linear, repeat_disable; uniform sampler2D sand : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D grass : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D rock : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D pave : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform vec3 t0:source_color=vec3(1.); uniform vec3 t1:source_color=vec3(1.); uniform vec3 t2:source_color=vec3(1.); uniform vec3 t3:source_color=vec3(1.); uniform float snowy=0.; uniform float wetn=0.; varying vec3 w; varying vec3 nn;
+float ht(ivec2 q){ return texelFetch(high, clamp(q, ivec2(0), ivec2(600)), 0).r; }
+"
+	var bottom := "
+	ivec2 q = ivec2((w.xz+450.)/1.5+.5); w.y = ht(q); nn = normalize(vec3(ht(q-ivec2(1,0))-ht(q+ivec2(1,0)), 3., ht(q-ivec2(0,1))-ht(q+ivec2(0,1)))); NORMAL = nn; VERTEX.y = w.y; "
+	var frag := "}
 void fragment(){
-	vec4 s=texture(splat,(w.xz+450.)/900.); vec2 u=w.xz; float far=smoothstep(30.,140.,length(w-CAMERA_POSITION_WORLD));
-	vec3 mac=texture(rock,u*.007).rgb; float mv=dot(mac,vec3(.33))+.15;
-	vec3 sa=mix(texture(sand,u*.16).rgb,texture(sand,u*.031).rgb,far*.6)*t0; sa*=mix(vec3(1.),vec3(.66,.62,.54),smoothstep(.55,-.1,w.y));
-	vec3 gr=mix(texture(grass,u*.23).rgb,texture(grass,u*.037+.3).rgb,.35+far*.5)*mix(mix(vec3(.80,.80,.74),vec3(1.10,1.06,.98),smoothstep(.35,.9,mv)),vec3(1.),snowy)*t1;
-	vec3 an=abs(nn); an/=an.x+an.y+an.z; vec3 ro=texture(rock,w.zy*.09).rgb*an.x+texture(rock,w.xz*.09).rgb*an.y+texture(rock,w.xy*.09).rgb*an.z; ro=mix(ro,texture(rock,w.xy*.021+w.z*.013).rgb,.35)*vec3(.98,.95,.93)*t2;
-	vec3 pa=mix(texture(sand,u*.21).rgb*vec3(.80,.62,.46),texture(sand,u*.21).rgb*vec3(.60,.66,.80),snowy); vec3 pv=texture(pave,u*.31).rgb*vec3(.92,.88,.86)*t3;
-	sa*=mix(vec3(1.),vec3(.74,.80,.90)*mix(.90,1.10,texture(rock,u*.018).r),snowy); vec3 a=sa; a=mix(a,gr,s.r); a=mix(a,ro,s.g); a=mix(a,pa,s.b*.9); a=mix(a,pv,1.-s.a); a*=mix(.90,1.10,mv);
-	float lumi = dot(a, vec3(.3,.5,.2)); float near = 1.-smoothstep(9., 34., -VERTEX.z); if(near > 0.){ vec3 px = dFdx(VERTEX), py = dFdy(VERTEX); float hx = dFdx(lumi), hy = dFdy(lumi); vec3 r1 = cross(py, NORMAL), r2 = cross(NORMAL, px); float det = dot(px, r1); vec3 gg = sign(det)*(hx*r1 + hy*r2); NORMAL = normalize(abs(det)*NORMAL - .030*near*gg); }
+	vec4 s=texture(splat,(w.xz+450.)/900.); vec2 u=w.xz; float far=smoothstep(25.,120.,length(w-CAMERA_POSITION_WORLD)); vec2 ux=dFdx(u), uy=dFdy(u);
+	float n1=texture(nz,u*.0042).r; float n2=texture(nz,u*.031).g; float n3=texture(nz,u*.17).g; float mv=n1*.6+n2*.4;
+	vec4 k=clamp(s+vec4((n3-.5)*.5*step(.02,s.r)*step(s.r,.98),(n3-.5)*.5*step(.02,s.g)*step(s.g,.98),(n3-.5)*.4*step(.02,s.b)*step(s.b,.98),0.),0.,1.);
+	k=vec4(smoothstep(.22,.78,k.r),smoothstep(.2,.8,k.g),smoothstep(.15,.85,k.b),s.a);
+	vec3 sa=mix(texture(sand,u*.16).rgb,texture(sand,mat2(vec2(.8,.6),vec2(-.6,.8))*u*.041).rgb,clamp(n2*.7+far*.5-.1,0.,1.))*t0; sa*=mix(vec3(1.),vec3(.66,.62,.54),smoothstep(.55,-.1,w.y));
+	vec3 gr=mix(texture(grass,u*.23).rgb,texture(grass,mat2(vec2(.8,.6),vec2(-.6,.8))*u*.061+.3).rgb,clamp(.15+n2*.5+far*.45,0.,1.))*mix(mix(vec3(.74,.80,.66),vec3(1.16,1.08,.92),smoothstep(.25,.75,mv)),vec3(1.),snowy)*t1;
+	vec3 a=mix(sa*mix(vec3(1.),vec3(.74,.80,.90)*mix(.90,1.10,n1),snowy),gr,k.r);
+	if(k.g>.004){ vec3 an=abs(nn); an/=an.x+an.y+an.z; vec3 ro=textureGrad(rock,w.zy*.09,dFdx(w.zy)*.09,dFdy(w.zy)*.09).rgb*an.x+textureGrad(rock,u*.09,ux*.09,uy*.09).rgb*an.y+textureGrad(rock,w.xy*.09,dFdx(w.xy)*.09,dFdy(w.xy)*.09).rgb*an.z; a=mix(a,ro*mix(.80,1.16,texture(nz,vec2(w.y*.05,(w.x+w.z)*.008)).r)*vec3(.98,.95,.93)*t2,k.g); }
+	vec3 pb=texture(sand,u*.21).rgb; a=mix(a,mix(pb*vec3(.80,.62,.46),pb*vec3(.60,.66,.80),snowy)*mix(.86,1.1,n3),k.b*.9);
+	if(s.a<.996) a=mix(a,textureGrad(pave,u*.31,ux*.31,uy*.31).rgb*vec3(.92,.88,.86)*mix(.86,1.08,n2)*t3,1.-s.a);
+	a*=mix(.90,1.10,mv);
+	float lumi = dot(a, vec3(.3,.5,.2)); float near = 1.-smoothstep(9., 30., -VERTEX.z); if(near > 0.){ vec3 px = dFdx(VERTEX), py = dFdy(VERTEX); float hx = dFdx(lumi), hy = dFdy(lumi); vec3 r1 = cross(py, NORMAL), r2 = cross(NORMAL, px); float det = dot(px, r1); vec3 gg = sign(det)*(hx*r1 + hy*r2); NORMAL = normalize(abs(det)*NORMAL - .022*near*gg); }
 	AO=.72+.28*nn.y; ALBEDO=a; ROUGHNESS=1.; vec3 L=lampglow(w,normalize(nn)); EMISSION=a*L + (1.-s.a)*L*a*(.3+wetn*.5)*step(.55,fract(sin(dot(floor(u*2.6),vec2(12.9,78.2)))*43758.5));
-	if(wetn>0.){ vec3 r=lampglow(w+vec3(0.,0.,-1.2),vec3(0.,1.,0.)); EMISSION+=r*wetn*.22*(1.-s.a)*night; }
-}" + LIGHT)
-	m.set_shader_parameter("splat", load(W + id + "/splat.png"))
-	var keys2 := ["sand", "grass", "rock", "pave"]
-	for i in 4:
-		m.set_shader_parameter(keys2[i], tex(W0.ground[i]))
-		m.set_shader_parameter("t%d" % i, Color(W0.tint[i]) if W0.has("tint") else (Color(1.06, 1.02, 0.96) if i == 0 and id == "maldives" else Color.WHITE))
-	m.set_shader_parameter("snowy", float(W0.ground[0] == "snow"))
-	m.set_shader_parameter("wetn", float(id in ["japan", "london", "florence", "baghdad"]))
-	var cells := 50
-	var chunks := int((n - 1) / cells)
-	for lod in [1, 5]:
-		for cj in chunks:
-			for ci in chunks:
-				var v := PackedVector3Array()
-				var nm := PackedVector3Array()
-				var ix := PackedInt32Array()
-				var c: int = cells / lod
-				var highest := -99.0
-				for j in c + 1:
-					for i in c + 1:
-						var gi: int = ci * cells + i * lod
-						var gj: int = cj * cells + j * lod
-						var h := hmap[gj * n + gi]
-						highest = maxf(highest, h)
-						v.append(Vector3(gi * step - half, h - (0.25 if lod > 1 else 0.0), gj * step - half))
-						var a0 := hmap[gj * n + maxi(gi - 1, 0)]
-						var a1 := hmap[gj * n + mini(gi + 1, n - 1)]
-						var b0 := hmap[maxi(gj - 1, 0) * n + gi]
-						var b1 := hmap[mini(gj + 1, n - 1) * n + gi]
-						nm.append(Vector3(a0 - a1, 2 * step, b0 - b1).normalized())
-						if i < c and j < c:
-							var q: int = j * (c + 1) + i
-							ix.append_array([q, q + 1, q + c + 1, q + 1, q + c + 2, q + c + 1])
-				if highest < -7:
-					continue
-				var arr := []
-				arr.resize(Mesh.ARRAY_MAX)
-				arr[Mesh.ARRAY_VERTEX] = v
-				arr[Mesh.ARRAY_NORMAL] = nm
-				arr[Mesh.ARRAY_INDEX] = ix
-				var me := ArrayMesh.new()
-				me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-				var mi := MeshInstance3D.new()
-				mi.mesh = me
-				mi.material_override = m
-				if lod == 1:
-					mi.visibility_range_end = 210
-				else:
-					mi.visibility_range_begin = 208
-					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				add_child(mi)
+	if(wetn>0. && s.a<.99){ vec3 r=lampglow(w+vec3(0.,0.,-1.2),vec3(0.,1.,0.)); EMISSION+=r*wetn*.22*(1.-s.a)*night; }
+}" + LIGHT
+	m.shader = shader(top_part + "void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;" + bottom + frag)
+	# the rest of the land, in one draw, seen only where the fine pieces end
+	var fm := ShaderMaterial.new()
+	keep(fm)
+	fm.shader = shader(top_part + "void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;" + bottom + " VERTEX.y -= .25; if(length(INSTANCE_CUSTOM.xy-CAMERA_POSITION_WORLD.xz) < 176.) VERTEX.y = -90.; " + frag)
+	for q in [m, fm]:
+		q.set_shader_parameter("high", high_tex)
+		q.set_shader_parameter("nz", Look.noise())
+		q.set_shader_parameter("splat", load(W + id + "/splat.png"))
+		var keys2 := ["sand", "grass", "rock", "pave"]
+		for i in 4:
+			q.set_shader_parameter(keys2[i], tex(W0.ground[i]))
+			q.set_shader_parameter("t%d" % i, Color(W0.tint[i]) if W0.has("tint") else (Color(1.06, 1.02, 0.96) if i == 0 and id == "maldives" else Color.WHITE))
+		q.set_shader_parameter("snowy", float(W0.ground[0] == "snow"))
+		q.set_shader_parameter("wetn", float(id in ["japan", "london", "florence", "baghdad"]))
+	var info2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(W + id + "/chunks.json"))
+	var chunks := int((n - 1) / 50)
+	var fine := sheet(50)
+	var coarse := []
+	for cj in chunks:
+		for ci in chunks:
+			var hi: float = info2.hi[cj * chunks + ci]
+			var lo: float = info2.lo[cj * chunks + ci]
+			if hi < -7:
+				continue
+			var at := Vector3(ci * 75.0 - half, 0, cj * 75.0 - half)
+			coarse.append(Transform3D(Basis(), at))
+			var mi := MeshInstance3D.new()
+			mi.mesh = fine
+			mi.material_override = m
+			mi.position = at
+			mi.custom_aabb = AABB(Vector3(0, lo - 1, 0), Vector3(75, hi - lo + 2, 75))
+			mi.visibility_range_end = 200
+			add_child(mi)
+	var fl := many(sheet(10), coarse, fm, 0.0, false, true)
+	for i in coarse.size():
+		fl.multimesh.set_instance_color(i, Color.WHITE)
+		fl.multimesh.set_instance_custom_data(i, Color(coarse[i].origin.x + 37.5, coarse[i].origin.z + 37.5, 0, 0))
+	fl.custom_aabb = AABB(Vector3(-450, -45, -450), Vector3(900, 220, 900))
+
+## A flat square of 75 m; the shader lifts it to the height of the land.
+func sheet(c: int) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for j in c + 1:
+		for i in c + 1:
+			v.append(Vector3(i * 75.0 / c, 0, j * 75.0 / c))
+			if i < c and j < c:
+				var q: int = j * (c + 1) + i
+				ix.append_array([q, q + 1, q + c + 1, q + 1, q + c + 2, q + c + 1])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = ix
+	var me := ArrayMesh.new()
+	me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return me
 
 func big_sea() -> void:
 	sea = ShaderMaterial.new()
 	keep(sea)
-	var hi := Image.create_from_data(n, n, false, Image.FORMAT_RF, hmap.to_byte_array())
 	sea.shader = shader(SEA_CODE)
-	sea.set_shader_parameter("bed", ImageTexture.create_from_image(hi))
+	sea.set_shader_parameter("bed", high_tex)
+	sea.set_shader_parameter("nz", Look.noise())
 	var c: Array = W0.get("water", ["1abdb8", "05709e", "032b61"])
 	for i in 3:
 		sea.set_shader_parameter("w%d" % i, Color(c[i]))
@@ -1469,9 +1510,9 @@ func big_sea() -> void:
 
 const SEA_CODE := "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\n" + COMMON + "
 uniform sampler2D bed : filter_linear, repeat_disable; uniform vec3 hor : source_color; uniform vec3 top : source_color; uniform vec3 glowc : source_color; uniform float dusk=0.; uniform vec3 w0:source_color; uniform vec3 w1:source_color; uniform vec3 w2:source_color; uniform vec3 orb=vec3(0.,1.,0.); uniform vec3 shock=vec3(0.,0.,-1.); varying vec3 w;
-float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-float wv(vec2 p){ return n(p*.35+vec2(TIME*.22,TIME*.12))*1.3+n(p*.9-vec2(TIME*.3,-TIME*.2))*.6+n(p*2.3+vec2(-TIME*.5,TIME*.45))*.27; }
+uniform sampler2D nz : repeat_enable, filter_linear_mipmap;
+float n(vec2 p){ return texture(nz,p*.125).g; }
+float wv(vec2 p){ return n(p*.35+vec2(TIME*.22,TIME*.12))*1.35+n(p*.95-vec2(TIME*.3,-TIME*.2))*.80; }
 void vertex(){ w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; float k=smoothstep(220.,20.,length(w-CAMERA_POSITION_WORLD)); VERTEX.y+=(sin(w.x*.35+TIME*1.1)+sin(w.z*.42-TIME*1.3+w.x*.12))*.07*k; }
 void fragment(){
 	vec2 bu=(w.xz+450.)/900.; float ins=step(0.,min(min(bu.x,bu.y),min(1.-bu.x,1.-bu.y))); float b=mix(-16.,texture(bed,bu).r,ins); float d=max(-b,0.); vec3 V=normalize(CAMERA_POSITION_WORLD-w); float dist=length(w-CAMERA_POSITION_WORLD);
@@ -1486,9 +1527,9 @@ void fragment(){
 	c+=lampglow(w,vec3(0.,1.,0.))*.10; ALBEDO=mix(c,hor*mix(1.,.85,night),smoothstep(420.,1500.,dist)*.85);
 }"
 
+const FALLS := "shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform float night=0.; uniform float midnight=0.; uniform sampler2D lamps;\nfloat h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }\nfloat n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }\nvoid fragment(){ float a=n(vec2(UV.x*9.,UV.y*1.6+TIME*1.7))*.6+n(vec2(UV.x*23.,UV.y*3.+TIME*2.6))*.4; float foam=smoothstep(.42,.75,a)+smoothstep(.7,.0,UV.y)*.6; vec3 c=mix(vec3(.45,.78,.86),vec3(1.),clamp(foam,0.,1.)); ALBEDO=c*mix(vec3(1.),vec3(.22,.34,.62),night); }"
+const CELL := 46.0
 func load_kits() -> void:
-	var plain := ImageTexture.create_from_image(Image.create_from_data(1, 1, false, Image.FORMAT_RGB8, PackedByteArray([255, 255, 255])))
-	var book: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(W + "kit_mats.json"))
 	var by := {}
 	for f in W0.kits + ["kit_items"]:
 		var K: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(W + f + ".json"))
@@ -1512,62 +1553,126 @@ func load_kits() -> void:
 		by[q[0]].append(Transform3D(Basis(Vector3.UP, q[3]).scaled(Vector3.ONE * q[4]), at))
 		solidify(q[0], at, q[3], q[4])
 	kit_mesh = {}
+	# which surfaces does this place need?
+	var uses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(W + "kit_uses.json"))
+	Look.book()
+	var used := {}
+	var wanted := {}
+	var shades := []
+	var packs := {}
 	for f in W0.kits + ["kit_items"]:
-		var scene: Node = load(W + f + ".glb").instantiate()
-		for m in scene.find_children("*", "MeshInstance3D", true, false):
-			var nm := String(m.name)
-			if not by.has(nm) and not (f in ["kit_items", "kit_common"]) and not nm in ["rock0", "rock1", "rock2", "helico", "seal"]:
+		packs[f] = load(W + f + ".glb")
+		var names := (packs[f] as PackedScene).get_state()
+		for m in names.get_node_count():
+			var nm := String(names.get_node_name(m))
+			if not uses.has(nm) or not (by.has(nm) or f in ["kit_items", "kit_common"] or nm in ["rock0", "rock1", "rock2", "helico", "seal"]):
 				continue
-			var ao := tex("ao_" + nm.to_lower()) if kit.get(nm, {}).get("ao", 0) > 0 else null
-			var moving: bool = f == "kit_items"
-			for i in m.mesh.get_surface_count():
-				var mn: String = m.mesh.surface_get_material(i).resource_name
-				if nm == "houseA" and mn == "sign_hotel":
-					mn = "sign_door"      # only the real hotel says Hotel Tide
-				var q := ShaderMaterial.new()
-				keep(q)
-				if mn == "falls":
-					q.shader = shader("shader_type spatial;\nrender_mode unshaded, cull_disabled;\nuniform float night=0.; uniform float midnight=0.; uniform sampler2D lamps;\nfloat h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }\nfloat n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }\nvoid fragment(){ float a=n(vec2(UV.x*9.,UV.y*1.6+TIME*1.7))*.6+n(vec2(UV.x*23.,UV.y*3.+TIME*2.6))*.4; float foam=smoothstep(.42,.75,a)+smoothstep(.7,.0,UV.y)*.6; vec3 c=mix(vec3(.45,.78,.86),vec3(1.),clamp(foam,0.,1.)); ALBEDO=c*mix(vec3(1.),vec3(.22,.34,.62),night); }")
-				elif book.glow.has(mn):
-					var g: Array = book.glow[mn]
-					q.shader = glow_shader
-					q.set_shader_parameter("tex", tex(g[0]) if g[0] != "" else plain)
-					q.set_shader_parameter("tint", Color(g[1]))
-					if mn in ["portal", "rune", "glowteal", "glowcoral", "glowviolet", "glowice", "glowgreen", "glowgold", "glowdream", "glowgem", "glowpool", "glowshroom", "glowjar", "glowlanternr", "fire"]:
-						q.set_shader_parameter("warm", Color(g[1]))
-					if g[3] == "a":
-						q.set_shader_parameter("on", g[2])
-						if mn in ["portal", "rune"]:
-							glows.append([q, 0.75, g[2] * 1.4])
-					else:
-						glows.append([q, 0.50 + 0.07 * rng.randf(), g[2]])
-				else:
-					q.shader = paint_shader
-					var l: Array = book.plain.get(mn, [mn, "ffffff"])
-					q.set_shader_parameter("tex", tex(l[0]) if l[0] != "" else plain)
-					q.set_shader_parameter("tint", Color(l[1]) * 0.96)
-					if ao:
-						q.set_shader_parameter("ao", ao)
-						q.set_shader_parameter("useao", 1.0)
-					if moving:
-						q.set_shader_parameter("lit", 0.12)
-				m.mesh.surface_set_material(i, q)
-			kit_mesh[nm] = m.mesh
-			if by.has(nm):
-				many(m.mesh, by[nm], null, 0.0)
-				var sets := {}
-				for l in kit[nm].leaf:
-					if not sets.has(l[4]):
-						sets[l[4]] = []
-					sets[l[4]].append(l)
-				for k in sets:
-					many(leaf_mesh(sets[k], rng), by[nm], leafy(k), 0.0)
+			wanted[nm] = true
+			for i in uses[nm]:
+				used[int(i)] = true
+			if kit.get(nm, {}).get("ao", 0) > 0:
+				shades.append("ao_" + nm.to_lower())
+	clocked("  notes")
+	Look.ready_pics(shades + ["planks", "bark"])
+	clocked("  shades %d" % shades.size())
+	var st := Look.stack(used)
+	clocked("  stack %d" % st[0].get_layers())
+	var code := "shader_type spatial;\nrender_mode specular_disabled;\n" + COMMON
+	var solid := shader(code + Look.UBER.replace("SEE", "") + LIGHT)
+	var sheer := shader(code + "global uniform vec4 hero_g;" + Look.UBER.replace("SEE", Look.SEE) + LIGHT)
+	var paint := func(nm: String, sh: Shader, moving: bool) -> ShaderMaterial:
+		var q := ShaderMaterial.new()
+		q.shader = sh
+		keep(q)
+		q.set_shader_parameter("pics", st[0])
+		q.set_shader_parameter("book", st[1])
+		q.set_shader_parameter("nz", Look.noise())
+		if kit.get(nm, {}).get("ao", 0) > 0 and Look.has("ao_" + nm.to_lower()):
+			q.set_shader_parameter("ao", tex("ao_" + nm.to_lower()))
+			q.set_shader_parameter("useao", 1.0)
+		if moving:
+			q.set_shader_parameter("lit", 0.12)
+		return q
+	var small_things: ShaderMaterial = paint.call("", solid, true)
+	glows.append([small_things, 0.52, 1.0])
+	for f in W0.kits + ["kit_items"]:
+		var scene: Node = packs[f].instantiate()
+		var got := {}
+		for m in scene.find_children("*", "MeshInstance3D", true, false):
+			got[String(m.name)] = m.mesh
 		scene.free()
+		for nm in got:
+			if not wanted.has(nm):
+				continue
+			var mesh: ArrayMesh = got[nm]
+			var mat: ShaderMaterial = small_things if f == "kit_items" else paint.call(nm, solid, false)
+			var see: ShaderMaterial = null
+			if f != "kit_items":
+				glows.append([mat, 0.50 + 0.07 * rng.randf(), 1.0])
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i).resource_name == "falls":
+					var q := ShaderMaterial.new()
+					keep(q)
+					q.shader = shader(FALLS)
+					mesh.surface_set_material(i, q)
+				else:
+					mesh.surface_set_material(i, mat)
+			kit_mesh[nm] = mesh
+			if not by.has(nm):
+				continue
+			var far: ArrayMesh = got.get(nm + "_far", mesh)
+			for i in far.get_surface_count():
+				if far != mesh:
+					far.surface_set_material(i, mat)
+			var big: bool = mesh.get_aabb().size.y > 2.6
+			if big and mesh.get_surface_count() == 1:
+				see = paint.call(nm, sheer, false)
+				glows.append([see, glows[-1][1], 1.0])
+			var sets := {}
+			for l in kit[nm].leaf:
+				if not sets.has(l[4]):
+					sets[l[4]] = []
+				sets[l[4]].append(l)
+			for k in sets:
+				sets[k] = leaf_mesh(sets[k], rng)
+			var groups := {}
+			for x3 in by[nm]:
+				var key := Vector2i(floori(x3.origin.x / CELL), floori(x3.origin.z / CELL))
+				if not groups.has(key):
+					groups[key] = []
+				groups[key].append(x3)
+			var wide := mesh.get_aabb().size.length()
+			for key in groups:
+				var xs: Array = groups[key]
+				var swap := 34.0 + wide * 1.5
+				var end := 0.0 if wide > 9 else (330.0 if wide > 4 else 190.0)
+				if far == mesh:
+					near_far(mesh, xs, null, end)
+				else:
+					var a := near_far(mesh, xs, null, swap, false, true)
+					var b := near_far(far, xs, null, end, false, true)
+					b.visibility_range_begin = swap
+					var c := near_far(far, xs, null, 120.0 + wide)
+					c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					for q in [a, b]:
+						tones(q.multimesh, xs, q.position.y)
+						if see:
+							walls.append([q, q.position, wide * 0.75 + (CELL * 0.5 if xs.size() > 1 else 0.0) + 7.0, see])
+				for k in sets:
+					near_far(sets[k], xs, leafy(k), 210.0, wide > 6)
 	for d in W0.decks:
 		var a := Vector2(d[0], d[1])
 		var b := Vector2(d[2], d[3])
 		var dir := (b - a).normalized()
 		decks.append({"a": a, "dir": dir, "side": Vector2(-dir.y, dir.x), "len": a.distance_to(b), "y0": d[4], "y1": d[5], "arch": d[6], "w": 1.75})
+
+## No two houses in a street are painted quite the same.
+func tones(mm: MultiMesh, xs: Array, mid: float) -> void:
+	for i in xs.size():
+		var h := hash(Vector2i(int(xs[i].origin.x * 10), int(xs[i].origin.z * 10)))
+		var c := Color.from_hsv((h % 100) / 100.0, 0.05 + 0.13 * ((h / 100) % 100) / 100.0, 0.90 + 0.16 * ((h / 10000) % 100) / 100.0)
+		mm.set_instance_color(i, Color.WHITE)
+		mm.set_instance_custom_data(i, Color(c.r * 0.52, c.g * 0.52, c.b * 0.52, 16.0 + clampf(xs[i].origin.y - mid, -15, 15)))
 
 ## Walls to bump into, floors to stand on, lamps to light: all from the prefab's own notes.
 func solidify(k: String, at: Vector3, yaw: float, s: float) -> void:
@@ -1688,8 +1793,14 @@ func grow() -> void:
 					st.add_vertex(q[0])
 		return st.commit()
 	var tree_t: ArrayMesh = stem.call(6.2, 0.55, 0.22, 0.4)
-	var crown := leaf_mesh([[0.4, 6.6, 0.2, 2.5], [1.9, 5.7, 0.8, 1.8], [-1.5, 5.9, 0.6, 1.9], [0.3, 5.5, -1.7, 1.8], [0.2, 7.9, 0.1, 1.7], [-0.8, 5.0, 1.9, 1.4]], r, 8)
-	var soft := leaf_mesh([[0.3, 5.0, 0.2, 2.1], [2.0, 4.5, 0.7, 1.7], [-1.8, 4.7, 0.5, 1.7], [0.4, 4.2, -1.9, 1.7], [0.1, 6.1, 0.1, 1.5], [-0.7, 4.0, 2.0, 1.5], [1.4, 3.8, 2.2, 1.1]], r, 8)
+	var light := {}
+	var wider := func(l: Array) -> Array: return l.map(func(q): return [q[0] * 0.92, q[1], q[2] * 0.92, q[3] * 1.22])
+	var crown_l := [[0.4, 6.6, 0.2, 2.5], [1.9, 5.7, 0.8, 1.8], [-1.5, 5.9, 0.6, 1.9], [0.3, 5.5, -1.7, 1.8], [0.2, 7.9, 0.1, 1.7], [-0.8, 5.0, 1.9, 1.4]]
+	var crown := leaf_mesh(crown_l, r, 8)
+	light[crown] = leaf_mesh(wider.call(crown_l), r, 3)
+	var soft_l := [[0.3, 5.0, 0.2, 2.1], [2.0, 4.5, 0.7, 1.7], [-1.8, 4.7, 0.5, 1.7], [0.4, 4.2, -1.9, 1.7], [0.1, 6.1, 0.1, 1.5], [-0.7, 4.0, 2.0, 1.5], [1.4, 3.8, 2.2, 1.1]]
+	var soft := leaf_mesh(soft_l, r, 8)
+	light[soft] = leaf_mesh(wider.call(soft_l), r, 3)
 	var cone := []
 	for i in 7:
 		var u := i / 6.0
@@ -1698,10 +1809,12 @@ func grow() -> void:
 			var a := k * TAU / (4.0 if i < 4 else 3.0) + i * 0.8
 			cone.append([cos(a) * rr * 0.62, 1.3 + u * 6.0, sin(a) * rr * 0.62, rr * 0.72])
 	var fir := leaf_mesh(cone, r, 4)
+	light[fir] = leaf_mesh(wider.call(cone), r, 2)
 	var spire := []
 	for i in 7:
 		spire.append([0.06 * sin(i * 2.0), 0.9 + i * 0.85, 0.06 * cos(i * 2.0), [0.62, 0.8, 0.82, 0.76, 0.64, 0.48, 0.3][i]])
 	var cyp := leaf_mesh(spire, r, 7)
+	light[cyp] = leaf_mesh(wider.call(spire), r, 3)
 	var bush := leaf_mesh([[0, 0.45, 0, 0.75], [0.55, 0.3, 0.2, 0.5]], r, 6)
 	var low := leaf_mesh([[0, 0.3, 0, 0.5], [0.45, 0.2, 0.2, 0.36], [-0.4, 0.22, 0.1, 0.36]], r, 5)
 	var heli := leaf_mesh([[0, 0.55, 0, 0.7], [0.6, 0.6, 0.3, 0.6], [-0.5, 0.7, 0.2, 0.55]], r, 6)
@@ -1712,7 +1825,7 @@ func grow() -> void:
 	var groups := {}
 	for k in W0.veg:
 		for v in W0.veg[k]:
-			var key := "%s|%d|%d" % [k, int(floor(v[0] / 130.0)), int(floor(v[2] / 130.0))]
+			var key := "%s|%d|%d" % [k, int(floor(v[0] / 100.0)), int(floor(v[2] / 100.0))]
 			if not groups.has(key):
 				groups[key] = []
 			groups[key].append(Transform3D(Basis(Vector3.UP, v[3]).scaled(Vector3.ONE * v[4]), Vector3(v[0], v[1], v[2])))
@@ -1730,50 +1843,167 @@ func grow() -> void:
 		elif table.has(k):
 			var q: Array = table[k]
 			if q[0]:
-				near_far(q[0], xs, q[1], 300)
-			near_far(q[2], xs, leafy(q[3][absi(key.hash()) % q[3].size()]), q[4], q[4] > 300)
+				near_far(q[0], xs, q[1], 260)
+			var lm := leafy(q[3][absi(key.hash()) % q[3].size()])
+			if light.has(q[2]):
+				near_far(q[2], xs, lm, 105, false)
+				near_far(light[q[2]], xs, lm, q[4], false).visibility_range_begin = 105
+				near_far(light[q[2]], xs, lm, 130).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			else:
+				near_far(q[2], xs, lm, q[4], q[4] > 300)
 		else:
 			near_far(kit_mesh[k], xs, null, 260 if k != "rock0" else 120)
 	if W0.ground[0] == "snow" or id == "egypt":
 		return
+	make_grass()
+
+const GRASS_STEP := 0.62
+## Grass that costs the processor nothing: a fixed carpet of blades travels along with the hero and the
+## shader decides, from the noise picture and the ground map, where each clump stands and how it bends.
+func make_grass() -> void:
 	var gs := SurfaceTool.new()
 	gs.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var a := k * PI / 3
-		var u := Vector3(cos(a), 0, sin(a)) * 0.42
-		for q in [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]:
-			gs.set_normal(Vector3(0, 1, 0.1).normalized())
-			gs.set_uv(Vector2(q[0] * 0.5 + 0.5, 1.0 - q[1]))
-			gs.set_color(Color(0.42 + 0.45 * q[1], q[1], 0))
-			gs.add_vertex(u * q[0] + Vector3(0, 0.55 * q[1] - 0.04, 0))
-	grass = many(gs.commit(), [], leaf_shader(tex("tuft")), 0, false)
-	(grass.material_override as ShaderMaterial).set_shader_parameter("tone", Vector3(0.62, 0.66, 0.36))
-	grass.multimesh.instance_count = 1500
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	for k in 9:
+		var a := k * TAU / 9 + r.randf() * 0.7
+		var o := Vector3(cos(a * 2.3), 0, sin(a * 2.3)) * r.randf_range(0.04, 0.40)
+		var side := Vector3(-sin(a), 0, cos(a)) * r.randf_range(0.016, 0.028)
+		var lean := Vector3(cos(a), 0, sin(a)) * r.randf_range(0.10, 0.26)
+		var tall := r.randf_range(0.62, 1.0)
+		for q in [[-1, 0.0], [1, 0.0], [0.72, 0.52], [-1, 0.0], [0.72, 0.52], [-0.72, 0.52], [-0.72, 0.52], [0.72, 0.52], [0, 1.0]]:
+			gs.set_color(Color(q[1], tall, 0))
+			gs.add_vertex(o + side * q[0] + lean * q[1] * q[1] + Vector3(0, tall * q[1], 0))
+	for k in 5:             # one little flower; only some clumps show it
+		var a := k * TAU / 5
+		for q in [Vector3.ZERO, Vector3(cos(a - 0.45), 0.35, sin(a - 0.45)), Vector3(cos(a + 0.45), 0.35, sin(a + 0.45))]:
+			gs.set_color(Color(1.0, 1.0, 1.0))
+			gs.add_vertex(Vector3(0, 0.98, 0) + q * 0.055)
+	var m := ShaderMaterial.new()
+	m.shader = shader("shader_type spatial;\nrender_mode specular_disabled, cull_disabled, shadows_disabled;\n" + COMMON + "
+uniform sampler2D nz : repeat_enable, filter_linear_mipmap; uniform sampler2D high : filter_linear, repeat_disable; uniform sampler2D splat : filter_linear, repeat_disable; uniform sampler2D ground : source_color, repeat_enable, filter_linear_mipmap; uniform vec3 tone : source_color = vec3(1.); uniform vec3 petal : source_color = vec3(1.); uniform vec3 petal2 : source_color = vec3(1.,.8,.2);
+uniform int side = 73; uniform vec2 base; uniform vec3 me; uniform float reach = 20.; uniform float tall = 1.; uniform float blooms = 1.; varying vec3 w; varying vec3 col;
+void vertex(){
+	vec2 c = vec2(float(INSTANCE_ID%side), float(INSTANCE_ID/side)) - float(side/2) + base; float r1 = texelFetch(nz, ivec2(mod(c,256.)), 0).a; float r2 = texelFetch(nz, ivec2(mod(c.yx+vec2(37.,91.),256.)), 0).a; float r3 = texelFetch(nz, ivec2(mod(c+vec2(101.,53.),256.)), 0).a;
+	vec2 p = (c+vec2(r1,r2))*.62; vec4 s = textureLod(splat, (p+450.)/900., 0.); vec2 hu = ((p+450.)/1.5+.5)/601.; float y = textureLod(high, hu, 0.).r; float d = length(p-me.xz);
+	float patchy = textureLod(nz, p*.021, 0.).g; float grow = smoothstep(.45,.85,s.r)*(1.-smoothstep(.05,.2,s.b))*smoothstep(.5,.9,s.a)*(1.-smoothstep(.1,.4,s.g))*(1.-smoothstep(reach*.6,reach,d+r3*3.))*smoothstep(.12,.42,patchy+r2*.25);
+	float h = COLOR.r; bool flower = COLOR.b > .5; if(flower && (r3 < 1.-.075*blooms || grow < .6)) grow = 0.;
+	{	float a = r3*40.; vec3 v = VERTEX; v.xz = mat2(vec2(cos(a),sin(a)), vec2(-sin(a),cos(a)))*v.xz; float size = (.16+.30*patchy+.16*r1)*tall*grow; v.y *= size; v.xz *= .55+.6*grow; float gust = textureLod(nz, p*.013+vec2(TIME*.031,TIME*.017), 0.).g; float lean = h*h*size; v.xz += vec2(.8,.45)*(gust-.32)*lean*1.5 + vec2(sin(TIME*2.3+p.x*3.),cos(TIME*1.9+p.y*3.))*.05*lean;
+		vec2 away = p-me.xz; float near = smoothstep(.95,.15,length(away))*smoothstep(1.2,.3,abs(me.y-y)); v.xz += normalize(away+.001)*near*h*.34; v.y *= 1.-.55*near;
+		w = vec3(p.x, y-.02, p.y)+v*step(.06,grow); VERTEX = w;
+		vec3 g = textureLod(ground, p*.23, 4.).rgb*tone; col = g*mix(.50,1.42,h)*mix(vec3(.88,.98,.82),vec3(1.22,1.10,.74),patchy*.7+r2*.3); if(flower) col = r1 < .5 ? petal : petal2;
+	}
+	NORMAL = vec3(0.,1.,0.);
+}
+void fragment(){ NORMAL = normalize((VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz); ALBEDO = col; ROUGHNESS = 1.; EMISSION = col*lampglow(w,vec3(0.,1.,0.)) + col*vec3(.02,.35,.42)*midnight*.5; }" + LIGHT)
+	keep(m)
+	var F: Array = {"maldives": ["ff7ab0", "fff4d8"], "japan": ["ffb8d4", "ffffff"], "florence": ["e8402a", "f8d860"], "london": ["ffffff", "ffd84a"], "norway": ["b8a0ff", "ffffff"], "brazil": ["ff9a3a", "f0508a"], "mexico": ["ff8a1a", "ffd23a"], "baghdad": ["f05a7a", "fff0c8"], "home": ["7aa8ff", "ffe06a"]}.get(id, ["ffffff", "ffd84a"])
+	for q in [["nz", Look.noise()], ["high", high_tex], ["splat", load(W + id + "/splat.png")], ["ground", tex(W0.ground[1])], ["tone", Color(W0.tint[1]) if W0.has("tint") else Color.WHITE], ["petal", Color(F[0])], ["petal2", Color(F[1])]]:
+		m.set_shader_parameter(q[0], q[1])
+	grass = MultiMeshInstance3D.new()
+	grass.multimesh = MultiMesh.new()
+	grass.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	grass.multimesh.mesh = gs.commit()
+	grass.material_override = m
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-600, -50, -600), Vector3(1200, 200, 1200))
+	add_child(grass)
+
+## How far the carpet reaches depends on the picture setting.
+func grass_size() -> void:
+	if not grass:
+		return
+	var gr: int = [36, 28, 19, 12][level]
+	var side := gr * 2 + 1
+	if grass.multimesh.instance_count == side * side:
+		return
+	grass.multimesh.instance_count = side * side
+	var b := PackedFloat32Array()
+	b.resize(side * side * 12)
+	for i in side * side:
+		b[i * 12] = 1.0
+		b[i * 12 + 5] = 1.0
+		b[i * 12 + 10] = 1.0
+	grass.multimesh.buffer = b
+	grass.material_override.set_shader_parameter("side", side)
+	grass.material_override.set_shader_parameter("reach", gr * GRASS_STEP)
 
 func grass_patch() -> void:
-	if not grass or room != "" or grass_at.distance_to(pos) < 7:
+	if not grass:
 		return
-	grass_at = pos
-	var mm := grass.multimesh
-	var gr: int = [21, 17, 12, 8][level]
-	var k := 0
-	var c := 1.55
-	var bi := int(floor(pos.x / c))
-	var bj := int(floor(pos.z / c))
-	for j in range(bj - gr, bj + gr + 1):
-		for i in range(bi - gr, bi + gr + 1):
-			if k >= mm.instance_count:
-				break
-			var h := hash(Vector2i(i, j))
-			var x2 := (i + (h % 97) / 97.0) * c
-			var z2 := (j + ((h / 97) % 89) / 89.0) * c
-			var s := ground_at(x2, z2)
-			if s.r < 0.6 or s.b > 0.2 or s.a < 0.6:
-				continue
-			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, h % 7).scaled(Vector3(0.7 + (h % 13) / 13.0, 0.45 + (h % 17) / 17.0, 0.7 + (h % 13) / 13.0)), Vector3(x2, hgt(x2, z2), z2)))
-			k += 1
-	mm.visible_instance_count = k
+	grass.visible = room == ""
+	if grass.visible:
+		grass.material_override.set_shader_parameter("base", Vector2(floorf(pos.x / GRASS_STEP), floorf(pos.z / GRASS_STEP)))
+		grass.material_override.set_shader_parameter("me", pos)
+
+## Hills on the horizon, drawn from noise, in the character of each country and faded by the air.
+func far_land() -> void:
+	var L: Array = {"maldives": [70, 0.010, "atoll", "3f7f6a", "8fc0a0"], "japan": [250, 0.0016, "fuji", "4a6a7c", "93a9b0"], "florence": [170, 0.0022, "hills", "5f7a4a", "b0b070"], "london": [90, 0.0018, "hills", "5a7a56", "9ab07c"], "norway": [560, 0.0026, "alps", "3c5068", "eef4ff"], "egypt": [130, 0.0020, "dunes", "b8854e", "ecc88a"], "brazil": [330, 0.0040, "lumps", "2f6a48", "7faa66"], "mexico": [380, 0.0020, "alps", "8a5a48", "d8a878"], "baghdad": [170, 0.0024, "dunes", "a87a52", "e0b888"], "home": [150, 0.0022, "hills", "4f7a50", "a8bc78"]}.get(id, [150, 0.002, "hills", "4f7a50", "a8bc78"])
+	var fn := FastNoiseLite.new()
+	fn.seed = hash(id) & 0xffff
+	fn.frequency = L[1]
+	fn.fractal_octaves = 5
+	fn.fractal_type = FastNoiseLite.FRACTAL_RIDGED if L[2] == "alps" else FastNoiseLite.FRACTAL_FBM
+	var peak := func(a: float, ring: int) -> float:
+		var R := [1180.0, 1720.0, 2300.0][ring] as float
+		var q := Vector2(cos(a), sin(a)) * R
+		var v := clampf(fn.get_noise_2d(q.x + ring * 911, q.y) * 0.5 + 0.5, 0, 1)
+		match L[2]:
+			"alps": v = pow(v, 1.6) * 1.15
+			"lumps": v = pow(absf(sin(v * 9.0)), 0.7) * (0.35 + 0.65 * v)
+			"atoll": v = maxf(0.0, v - 0.52) * 2.2
+			"dunes": v = 0.25 + 0.6 * v
+			"fuji":
+				v = 0.25 + 0.5 * v
+				if ring == 2:
+					var da := absf(angle_difference(a, 0.55)) * 5.2
+					v = maxf(v * 0.6, 2.35 * exp(-pow(da, 1.25) * 1.9)) if da > 0.13 else 2.02
+		return v * L[0] * [0.55, 0.85, 1.25][ring]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var K := 300
+	for ring in 3:
+		var R: float = [1180.0, 1720.0, 2300.0][ring]
+		for i in K:
+			var P := []
+			for e in 2:
+				var a := float(i + e) * TAU / K
+				var h: float = peak.call(a, ring)
+				var dir := Vector3(cos(a), 0, sin(a))
+				P.append([dir * (R - 60) + Vector3(0, -12, 0), dir * (R + h * 0.35) + Vector3(0, h * 0.5, 0), dir * (R + h * 0.7) + Vector3(0, h, 0), h])
+			for s in 2:
+				for q in [[0, s], [1, s], [1, s + 1], [0, s], [1, s + 1], [0, s + 1]]:
+					var p3: Vector3 = P[q[0]][q[1]]
+					st.set_color(Color(ring / 2.0, clampf(p3.y / maxf(L[0], 1.0) / 1.25, 0, 1), 0))
+					st.add_vertex(p3)
+	st.generate_normals()
+	haze = ShaderMaterial.new()
+	haze.shader = shader("shader_type spatial;\nrender_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
+uniform sampler2D nz : repeat_enable, filter_linear_mipmap; uniform vec3 hor : source_color; uniform vec3 low : source_color; uniform vec3 high : source_color; uniform vec3 sunc : source_color = vec3(1.); uniform vec3 orb = vec3(0.,1.,0.); uniform float night = 0.; uniform float snow = 0.; varying vec3 w; varying vec3 nn;
+void vertex(){ w = VERTEX; nn = NORMAL; }
+void fragment(){
+	float a = atan(w.z,w.x); float r = COLOR.r; float n1 = texture(nz, vec2(a*5.+r*3., w.y*.0045)).r; float n2 = texture(nz, vec2(a*19., w.y*.017+r)).g; float up = COLOR.g+(n1-.5)*.30;
+	vec3 c = mix(low, high, smoothstep(.22,.62,up)); if(snow > 0.) c = mix(c, vec3(.96,.98,1.05), smoothstep(snow-.05,snow+.05,up+(n2-.5)*.22)); c *= mix(.68,1.18,n2);
+	float l = clamp(dot(normalize(nn*sign(dot(nn,-normalize(vec3(w.x,-300.,w.z))))+vec3((n1-.5)*.9,0.,(n2-.5)*.9)), orb),0.,1.); c *= (.55+.75*l)*mix(vec3(1.), sunc, .55); c = mix(c, c*.22+hor*.12, night);
+	float air = mix(.44,.80,r); air = mix(air, 1., smoothstep(95.,-6.,w.y)*.92); ALBEDO = mix(c, hor, air);
+}")
+	haze.set_shader_parameter("nz", Look.noise())
+	haze.set_shader_parameter("low", Color(L[3]))
+	haze.set_shader_parameter("high", Color(L[4]))
+	haze.set_shader_parameter("snow", {"norway": 0.34, "japan": 0.80, "mexico": 0.95}.get(id, 0.0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = haze
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.sorting_offset = -900
+	add_child(mi)
+
+## Buildings close to the traveller wear the see-through paint; all others keep the plain, faster one.
+func open_walls() -> void:
+	for q in walls:
+		var on: bool = room == "" and (q[1] as Vector3).distance_squared_to(pos) < q[2] * q[2] * 1.7
+		if on != (q[0].material_override != null):
+			q[0].material_override = q[3] if on else null
 
 func night_tint() -> void:
 	var k := smoothstep(0.6, 0.95, tod)
@@ -1786,6 +2016,7 @@ func night_tint() -> void:
 	sky.set_shader_parameter("hor", Color(look.hor).lerp(Color("c46a8f"), (1 - k) * 0.8))
 	sea.set_shader_parameter("top", Color(look.top))
 	sea.set_shader_parameter("hor", Color(look.hor))
+	haze.set_shader_parameter("hor", Color(look.hor))
 	env.fog_light_color = Color(look.hor).darkened(0.12)
 	env.ambient_light_color = env.ambient_light_color.lerp(Color(look.amb), k)
 	sky.set_shader_parameter("lo", Color(look.top).lightened(0.12))
@@ -1799,6 +2030,7 @@ func detail(nd: Node3D, d: float) -> void:
 		return
 	nd.set_meta("lod", k)
 	if nd.human:
+		nd.inked(k == 0)
 		nd.skin_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if k < 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	for q in nd.parts.values():
@@ -2618,7 +2850,6 @@ func leave_room(shortcut: bool) -> void:
 	Game.save_game()
 	inside(false)
 	vel = Vector3.ZERO
-	grass_at = Vector3.INF
 	orbit(1.0, true)
 	await Game.fade_to(0.0, 0.5)
 	if shortcut:
@@ -2762,7 +2993,6 @@ func leave_house() -> void:
 	hero.heading = cam_yaw - PI / 2
 	hero.rotation.y = hero.heading
 	inside(false)
-	grass_at = Vector3.INF
 	paint_t = 0
 	orbit(1.0, true)
 	await Game.fade_to(0.0, 0.4)
@@ -4269,6 +4499,8 @@ func _process(raw: float) -> void:
 	orbit(raw)
 	fx(dt)
 	grass_patch()
+	if Engine.get_process_frames() % 8 == 0:
+		open_walls()
 	scenery(dt)
 	noise(dt)
 	for i in 3:
