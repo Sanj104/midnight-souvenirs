@@ -1,10 +1,30 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>Midnight Souvenirs</title><meta name="description" content="Collect by day. Survive by night. A 3D travel adventure through ten places."><meta name="theme-color" content="#0b1636"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
-<style>html,body{margin:0;height:100%;background:#0b1636;overflow:hidden;touch-action:none;font-family:Georgia,serif;color:#fff2d0}canvas{display:block;outline:none}#s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:9vh;box-sizing:border-box;background:linear-gradient(#0b163600 45%,#0b1636e8),url(cover.jpg) center/cover;text-align:center}h1{margin:0;font-size:clamp(30px,6vw,68px);letter-spacing:.04em;color:#ffe7b0;text-shadow:0 3px 0 #3a1c4a,0 6px 24px #000}#b{width:min(420px,70vw);height:16px;border:3px solid #ffe7b0;border-radius:12px;overflow:hidden;background:#0b1636b0}#f{height:100%;width:0;background:#2f8f56}#m{font-size:19px;text-shadow:0 1px 6px #000;max-width:90vw}#r{display:none;position:fixed;inset:0;z-index:9;background:#0b1636f2;align-items:center;justify-content:center;flex-direction:column;gap:22px;font-size:22px;text-align:center}#r i{width:64px;height:110px;border:5px solid #ffe7b0;border-radius:14px;animation:t 2.4s ease-in-out infinite}@keyframes t{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}@media(orientation:portrait) and (pointer:coarse){#r{display:flex}}</style></head>
+<style>html,body{margin:0;height:100%;background:#0b1636;overflow:hidden;touch-action:none;font-family:Georgia,serif;color:#fff2d0}canvas{display:block;outline:none}#s{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px;padding-bottom:9vh;box-sizing:border-box;background:linear-gradient(#0b163600 45%,#0b1636e8),url(cover.jpg) center/cover;text-align:center}h1{margin:0;font-size:clamp(30px,6vw,68px);letter-spacing:.04em;color:#ffe7b0;text-shadow:0 3px 0 #3a1c4a,0 6px 24px #000}#b{width:min(420px,70vw);height:16px;border:3px solid #ffe7b0;border-radius:12px;overflow:hidden;background:#0b1636b0}#f{height:100%;width:0;background:#2f8f56}#m{font-size:19px;text-shadow:0 1px 6px #000;max-width:90vw}#r{display:none;position:fixed;inset:0;z-index:9;background:#0b1636f2;align-items:center;justify-content:center;flex-direction:column;gap:22px;font-size:22px;text-align:center}#r i{width:64px;height:110px;border:5px solid #ffe7b0;border-radius:14px;animation:t 2.4s ease-in-out infinite}@keyframes t{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}@media(orientation:portrait) and (pointer:coarse){#r{display:flex}}#l{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b1636;text-align:center;font-size:20px}#l button{font:inherit;font-size:22px;color:#fff;background:#2f8f56;border:3px solid #ffe7b0;border-radius:16px;padding:12px 44px}</style></head>
 <body><canvas id="canvas" tabindex="0"></canvas><div id="s"><h1>MIDNIGHT SOUVENIRS</h1><div id="b"><div id="f"></div></div><div id="m">Packing your bags...</div></div><div id="r"><i></i>Please turn your phone sideways</div>
 <script>(function(){var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(/webgl/.test(t)){o=Object.assign({},o,{powerPreference:'high-performance'})}return g.call(this,t,o)}})();</script>
-<script src="index.js?v=0aad88f7c7"></script><script>
-const PARTS=["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"],TOTAL=240982924,V="0aad88f7c7",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+<script src="index.js?v=af9fe73c5e"></script><script>
+// Which game does this device get? 0 laptop, 1 phone or tablet (small pictures), 2 the lightest, after a graphics crash.
+const UA=navigator.userAgent,HAND=/Android|iPhone|iPad|iPod|Mobile|Silk/i.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1)||matchMedia("(pointer:coarse)").matches;
+let LIGHT=HAND?1:0;try{LIGHT=Math.max(LIGHT,+localStorage.getItem("souvenirs-light")||0)}catch(e){}
+if(!LIGHT&&navigator.deviceMemory&&navigator.deviceMemory<=4)LIGHT=1;
+if(HAND&&navigator.deviceMemory&&navigator.deviceMemory<=3)LIGHT=2;
+// If the browser itself closed the game last time (out of memory), start lighter this time.
+try{if(localStorage.getItem("souvenirs-running")&&HAND){LIGHT=2;localStorage.setItem("souvenirs-light",2)}localStorage.removeItem("souvenirs-running")}catch(e){}
+const mark=on=>{try{on?localStorage.setItem("souvenirs-running","1"):localStorage.removeItem("souvenirs-running")}catch(e){}};
+addEventListener("pagehide",()=>mark(0));document.addEventListener("visibilitychange",()=>{if(playing)mark(!document.hidden)});let playing=false;
+const ask=new URLSearchParams(location.search).get("light");if(ask!==null&&/^[012]$/.test(ask))LIGHT=+ask;
+// Phone screens have far more dots than the graphics memory can hold: draw at most this many along the long side.
+if(LIGHT){const real=window.devicePixelRatio||1,most=LIGHT===2?960:1366;Object.defineProperty(window,"devicePixelRatio",{configurable:true,get(){return Math.max(.5,Math.min(real,most/Math.max(innerWidth,innerHeight)))}})}
+// If the phone takes the graphics away, say it kindly and carry on from the save instead of showing an error.
+let gone=false,busyTill=0;const say_=window.alert;
+function lost(){if(gone)return;gone=true;playing=false;mark(0);const away=document.hidden;
+ if(!away)try{localStorage.setItem("souvenirs-light",Math.min(2,LIGHT+1))}catch(e){}
+ const d=document.createElement("div");d.id="l";d.innerHTML="<h1>MIDNIGHT SOUVENIRS</h1><p>"+(away?"Your device put the game to sleep.":"This device needs a lighter picture.")+"<br>Your journey is saved.</p><button>Continue</button>";document.body.append(d);
+ d.querySelector("button").onclick=()=>location.reload()}
+window.alert=t=>/context lost/i.test(t)?lost():say_.call(window,t);
+addEventListener("webglcontextlost",e=>{if(e.target&&e.target.id==="canvas")lost()},true);
+const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 240988308, "e69a24fe8d"], [["phone.part00", "phone.part01", "phone.part02"], 113424212, "4386a03405"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
 const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
 let loaded=0,box=null;
 // The page remembers whether clipping is on, so the game never waits for the graphics card to answer.
@@ -13,26 +33,38 @@ if(window.WebGL2RenderingContext){const P=WebGL2RenderingContext.prototype,en=P.
  P.getParameter=function(c){return c===S?!!this.clipOn:gp.call(this,c)}}
 function step(n){loaded+=n;const p=Math.max(0,Math.min(99,Math.floor(100*loaded/TOTAL)));f.style.width=p+"%";m.textContent="Loading "+p+"%  (the first visit takes the longest)"}
 // Every file is kept in this browser, so the next visit starts at once and works without internet.
-const BOX="souvenirs-main-"+V;
+const BOX="souvenirs-main-"+V+"-"+WV;
 async function open_box(){try{if(!window.caches)return;for(const k of await caches.keys())if(k.startsWith("souvenirs-main-")&&k!==BOX&&k!=="souvenirs-main-page")await caches.delete(k);box=await caches.open(BOX)}catch(e){box=null}}
-async function part(n){const u=n+"?v="+V;
+async function part(n){const u=n+"?v="+(n==="index.wasm"?WV:V);
  try{const c=box&&await box.match(u);if(c){const b=await c.blob();step(b.size);return b}}catch(e){}
  for(let t=0;;t++){let got=0;try{const r=await fetch(u);if(!r.ok)throw Error(r.status);const rd=r.body.getReader(),out=[];for(;;){const{done,value}=await rd.read();if(done)break;out.push(value);got+=value.length;step(value.length)}
   const b=new Blob(out);if(box)box.put(u,new Response(b)).catch(()=>{});return b}catch(e){step(-got);if(t>=3)throw e;await new Promise(r=>setTimeout(r,1500*(t+1)))}}}
+// The graphics card needs a few hundred small programs. Made one by one they would halt the game for many seconds, so while
+// it downloads they are made here, several at once, and the browser remembers them. (Idea and code: Rakshitha E, version 2.)
+async function prepare(){if(/Safari/.test(UA)&&!/Chrom|Edg/.test(UA)||location.hash==="#collect")return;const g=document.createElement("canvas").getContext("webgl2",{antialias:false,alpha:false}),x=g&&g.getExtension("KHR_parallel_shader_compile");if(!x)return;
+ for(const e of "ANGLE_instanced_arrays EXT_blend_minmax EXT_disjoint_timer_query EXT_frag_depth EXT_shader_texture_lod EXT_sRGB OES_element_index_uint OES_fbo_render_mipmap OES_standard_derivatives OES_texture_float OES_texture_half_float OES_texture_half_float_linear OES_vertex_array_object WEBGL_color_buffer_float WEBGL_depth_texture WEBGL_draw_buffers EXT_color_buffer_float EXT_conservative_depth EXT_disjoint_timer_query_webgl2 EXT_texture_norm16 NV_shader_noperspective_interpolation WEBGL_clip_cull_distance EXT_clip_control EXT_color_buffer_half_float EXT_depth_clamp EXT_float_blend EXT_polygon_offset_clamp EXT_texture_compression_bptc EXT_texture_compression_rgtc EXT_texture_filter_anisotropic KHR_parallel_shader_compile OES_texture_float_linear WEBGL_blend_func_extended WEBGL_compressed_texture_astc WEBGL_compressed_texture_etc WEBGL_compressed_texture_etc1 WEBGL_compressed_texture_s3tc WEBGL_compressed_texture_s3tc_srgb WEBGL_multi_draw WEBGL_polygon_mode OVR_multiview2".split(" "))g.getExtension(e);
+ const j=await(await fetch("programs.json?v="+WV+"-"+V)).json(),bit=LIGHT?8:1,L=j.l,t0=performance.now(),wait=ms=>new Promise(r=>setTimeout(r,ms)),
+ text=r=>{const o=[];for(let i=0;i<r.length;i+=2)for(let k=0;k<r[i+1];k++)o.push(L[r[i]+k]);return o.join("\n")};
+ const todo=j.p.filter(p=>p[0]&bit),busy=[],most=HAND?2:Math.max(2,Math.min(8,(navigator.hardwareConcurrency||4)>>1));let n=0;
+ while((todo.length||busy.length)&&!g.isContextLost()){
+  while(todo.length&&busy.length<most){const[,v,f,tf]=todo.shift(),p=g.createProgram();for(const[k,t]of[[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const s=g.createShader(k);g.shaderSource(s,text(t));g.compileShader(s);g.attachShader(p,s);g.deleteShader(s)}if(tf)g.transformFeedbackVaryings(p,tf[0],tf[1]);g.linkProgram(p);busy.push(p)}
+  g.flush();await wait(12);
+  for(let i=busy.length;i--;)if(g.getProgramParameter(busy[i],x.COMPLETION_STATUS_KHR)){n+=g.getProgramParameter(busy[i],g.LINK_STATUS)?1:0;g.deleteProgram(busy[i]);busy.splice(i,1)}}
+ if(location.hostname==="localhost")console.log("prepared "+n+" programs in "+Math.round(performance.now()-t0)+" ms");const l=g.getExtension("WEBGL_lose_context");l&&l.loseContext()}
 // On a phone the first touch opens the full screen, lying on its side.
 if(matchMedia("(pointer:coarse)").matches)addEventListener("pointerup",()=>{const d=document.documentElement;if(document.fullscreenElement||!d.requestFullscreen)return;d.requestFullscreen({navigationUI:"hide"}).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape").catch(()=>{})).catch(()=>{})});
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{});
 addEventListener("contextmenu",e=>e.preventDefault());
 (async()=>{try{
  const miss=Engine.getMissingFeatures({threads:false});if(miss.length){m.textContent="This browser cannot run the game. Please try the newest Chrome or Edge.";return}
- await open_box();
+ await open_box();const early=prepare().catch(e=>console.warn("no early programs",e));
  const got=await Promise.all([...PARTS,"index.wasm"].map(part)),w=got.pop();
  const pck=await new Blob(got).arrayBuffer();got.length=0;
  const wasm=URL.createObjectURL(new Blob([w],{type:"application/wasm"}));
- m.textContent="Opening the travel diary...";f.style.width="100%";
+ m.textContent="Opening the travel diary...";f.style.width="100%";await Promise.race([early,new Promise(r=>setTimeout(r,20000))]);
  const e=new Engine(CFG);const real=window.fetch;window.fetch=(u,o)=>real(String(u).includes("index.wasm")||(u&&u.url&&u.url.includes("index.wasm"))?wasm:u,o);
  await e.init("index");window.fetch=real;await e.preloadFile(pck,"index.pck");
- await e.start({args:["--main-pack","index.pck"],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();
- addEventListener("beforeunload",ev=>{ev.preventDefault();ev.returnValue=""});
+ await e.start({args:["--main-pack","index.pck","--","light"+LIGHT,...(HAND?["hands"]:[]),...(location.hash==="#collect"&&location.hostname==="localhost"?["collect"]:[])],executable:"index"});s.remove();URL.revokeObjectURL(wasm);document.getElementById("canvas").focus();playing=true;mark(1);
+ addEventListener("beforeunload",ev=>{if(gone)return;ev.preventDefault();ev.returnValue=""});
 }catch(e){console.error(e);m.textContent="The game could not load. Check your internet and refresh the page. ("+e+")"}})();
 </script></body></html>
