@@ -48,7 +48,7 @@ func music_word() -> String:
 func reset() -> void:
 	var quiet: bool = data.get("no_music", false)
 	data = {"started": false, "place": "maldives", "coins": 0, "gems": 0, "hero": "kai", "heroes": ["kai", "mira"], "name": "Kai",
-		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "no_music": quiet}
+		"up": {"heart": 0, "power": 0, "magic": 0, "magnet": 0}, "tickets": ["maldives"], "places": {}, "rewards": [], "relics": [], "relic": "", "stones": {"life": 0, "might": 0, "spirit": 0}, "met": [], "friends": [], "last": {}, "touch_seen": false, "where": "map", "pic": -1, "pic_auto": 0, "no_music": quiet}
 
 ## Progress in one place: what was found, which trials are done, best stars.
 func place_data(id: String) -> Dictionary:
@@ -65,7 +65,12 @@ func replay(id: String) -> void:
 	p.found = p.found.filter(func(f): return f == "secret")
 	p.told = []
 	p.trials = []
+	p.erase("wishes")
 	p.stage = 0
+	if p.has("delve"):      # the monsters come back, but what you found inside stays yours
+		p.delve.dead = []
+		p.delve.open = []
+		p.delve.got = p.delve.got.filter(func(q): return q in ["relic", "stone"])
 	p.erase("now")
 
 ## Is there an unfinished visit to step straight back into?

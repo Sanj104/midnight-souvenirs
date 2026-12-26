@@ -122,9 +122,9 @@ func show_help() -> void:
 	two.add_theme_constant_override("separation", 26)
 	v.add_child(two)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 9)
+	left.add_theme_constant_override("separation", 6)
 	two.add_child(left)
-	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with E."], ["i_teddy", "Help people", "Do a small job, and they show you one hidden thing."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades. Look inside houses too."], ["i_nightlight", "Go to bed", "With 3 souvenirs you can sleep. Then the night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "Your souvenirs are magic now. The right one breaks its armour."]]:
+	for q in [["i_shell", "By day: find 3 souvenirs", "They shine and sparkle. Pick them up with E."], ["i_teddy", "Help people", "They show you hidden things."], ["i_coin", "Collect coins and gems", "They buy tickets, friends and upgrades."], ["r_egypt", "Find the lost powers", "Go inside the great buildings."], ["i_nightlight", "Go to bed", "With 3 souvenirs, sleep. Night begins."], ["w_cutlass", "By night: 3 jobs, then the boss", "The right souvenir breaks its armour."]]:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 14)
 		left.add_child(h)
@@ -144,7 +144,7 @@ func show_help() -> void:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 7)
 	two.add_child(g)
-	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"]]:
+	for q in [["W A S D", "Move"], ["Mouse", "Look around"], ["Shift", "Run"], ["Space", "Jump"], ["E", "Talk, take, open"], ["H", "What do I do?"], ["Tab", "Diary"], ["M", "Map"], ["V", "Call your bike"], ["Esc", "Pause and save"], ["Left click", "Hit"], ["Right click", "Block"], ["C", "Roll"], ["1  2  3", "Souvenir magic"], ["F", "Eat a snack"], ["Q", "Change weapon"], ["R", "Lost power"], ["T", "Change power"], ["G", "Genie (Baghdad)"]]:
 		var k := PanelContainer.new()
 		var sb := Hud.paper(4, Color("2b4f78"), Color("88b4dc"))
 		sb.set_border_width_all(2)

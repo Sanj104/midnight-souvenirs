@@ -23,18 +23,20 @@ var goal := Vector3.ZERO
 var did := false
 var waves := []
 var copies := []
-var wishes := 3
-var granted := false
 var warn := 0.0
 var sleep_t := 0.0
 var home := Vector3.ZERO
 var veil := 0.0
 var sunk := 0.0
 var hot: StandardMaterial3D
+var heart := 0                # 0 not yet, 1 hidden: only a lost power breaks it, 2 broken
 
 func rise() -> void:
 	B = Lore.BOSS[g.W0.boss]
-	full = B.hp
+	var ix: int = Lore.ORDER.find(g.id)
+	full = B.hp * (1.25 + 0.058 * ix) * (1.0 - minf(0.3, 0.05 * int(g.P.get("tries", 0))))     # every lost try leaves a mark
+	B = B.duplicate()
+	B.dmg = B.dmg * (1.1 + 0.032 * ix)
 	hp = full
 	home = Vector3(g.W0.arena[0], 0, g.W0.arena[1])
 	home.y = g.top(Vector3(home.x, g.hgt(home.x, home.z) + 1, home.z))
@@ -74,7 +76,6 @@ func begin() -> void:
 	g.hud.say(B.clues[0], 5.0)
 	if g.W0.boss == "sorcerer":
 		split()
-		wish()
 
 func alive() -> bool:
 	return hp > 0 and act != "end"
@@ -103,6 +104,12 @@ func line_gap(p: Vector3, a: Vector3, b: Vector3) -> float:
 func hit(d: float) -> void:
 	if not alive():
 		return
+	if heart == 1:
+		Game.play("shutter", 1.6)
+		if warn <= 0:
+			warn = 5.0
+			g.hud.say("Its heart is hidden! Use your lost power. Press R!", 3.4)
+		return
 	var k := 1.7 if bare > 0 else 0.14
 	if copies.size() > 0:
 		k = 0.0
@@ -123,10 +130,40 @@ func hit(d: float) -> void:
 	if bare <= 0 and copies.is_empty() and warn <= 0:
 		warn = 7.0
 		g.hud.say(B.clues[phase], 3.6)
-	if hp <= 0:
+	if heart == 0 and phase == 2 and hp < full * 0.13:
+		hp = full * 0.13
+		last_stand()
+	elif hp <= 0:
 		finish()
 	elif phase < 2 and hp < full * [0.66, 0.33][phase]:
 		next_phase()
+
+## Nearly beaten, it hides its heart. Only a lost power can reach it.
+func last_stand() -> void:
+	heart = 1
+	bare = 0
+	stun = 0
+	act = "roar"
+	t = 0
+	g.shake = 1.8
+	g.hud.flash = 0.6
+	Game.play("roar", 0.7)
+	Game.play("thunder")
+	g.hud.title("LAST STAND", "Its heart is hidden. Break it with your lost power!", 2.6)
+	g.hp = minf(g.max_hp(), g.hp + 35)
+	g.ambush(g.pos, 1)
+
+func relic(kind: String, d: float) -> void:
+	if not alive() or near(g.pos) > 20:
+		return
+	if heart == 1:
+		heart = 2
+		crack(12.0)
+		return
+	if heart == 0 and bare <= 0:
+		stun = maxf(stun, 0.8)
+	if kind in ["surge", "spear", "chain", "stars", "freeze", "mark"]:
+		hit(d * (0.5 if bare > 0 else 1.0))
 
 func next_phase() -> void:
 	phase += 1
@@ -134,7 +171,6 @@ func next_phase() -> void:
 	stun = 0
 	act = "roar"
 	t = 0
-	granted = false
 	g.shake = 1.6
 	g.hud.flash = 0.5
 	Game.play("roar", 0.85)
@@ -155,7 +191,6 @@ func next_phase() -> void:
 			B = B.duplicate()
 			B.size = 4.6
 			hot = body.get_meta("eye")
-		wish()
 
 ## The right souvenir at the right moment cracks the armour.
 func magic(i: int, kind: String) -> void:
@@ -164,11 +199,15 @@ func magic(i: int, kind: String) -> void:
 	if kind in ["root", "stun", "slow"]:
 		stun = maxf(stun, 1.0)
 	if B.needs[phase] == i:
-		crack(8.5)
+		crack(8.5 - 0.15 * Lore.ORDER.find(g.id))
 	elif B.needs[phase] >= 0 and bare <= 0:
 		g.hud.say("It barely noticed. " + B.clues[phase], 3.0)
 
 func crack(time: float) -> void:
+	for c in copies:
+		g.burst(c.n.position + Vector3(0, 1.5, 0), 20, Color(1.8, 1.4, 0.8), 5)
+		c.n.queue_free()
+	copies.clear()
 	bare = time
 	stun = maxf(stun, 1.7)
 	act = "wait"
@@ -205,7 +244,9 @@ func think(dt: float) -> void:
 	run_waves(dt * pace)
 	if act == "end":
 		return
-	if hot:
+	if hot and heart == 1:
+		hot.albedo_color = Color(3.0, 0.2, 0.2) * (0.6 + 0.4 * sin(clock * 9))
+	elif hot:
 		hot.albedo_color = Color(3, 0.8, 0.5) if act != "wait" and act != "walk" else (Color(1.2, 1.2, 1.2) if bare > 0 else Color(B.color) * 1.8)
 	if body:
 		var tint := 1.4 if bare > 0 and fmod(clock, 0.3) < 0.15 else (0.9 if act in ["slam", "charge", "beam"] else 0.6)
@@ -250,7 +291,7 @@ func settle(dt: float, still := false) -> void:
 
 func choose_and_do(dt: float, me: Vector3) -> void:
 	var d := Vector2(me.x - position.x, me.z - position.z).length()
-	var mad: float = [1.0, 0.85, 0.72][phase]
+	var mad: float = [1.0, 0.85, 0.72][phase] * (1.0 - 0.017 * Lore.ORDER.find(g.id)) * (0.86 if heart > 0 else 1.0)
 	match act:
 		"wait":
 			if body:
@@ -658,7 +699,7 @@ func sway(dt: float) -> void:
 			p.y += sin(clock * 3 + k * 0.6 + a.wob) * 0.16 * u
 			a.seg[k].global_position = p
 
-# ------------------------------------------------------------ Baghdad: three wishes you type yourself
+# ------------------------------------------------------------ Baghdad: nine false sorcerers made of sand
 
 func split() -> void:
 	for i in 9:
@@ -674,42 +715,6 @@ func split() -> void:
 		c.rotation.y = atan2(-(home.z - c.position.z), home.x - c.position.x)
 		c.heading = c.rotation.y
 		copies.append({"n": c})
-
-func wish() -> void:
-	await g.get_tree().create_timer(0.1 if g.quiet else 1.4).timeout
-	while is_instance_valid(self) and alive() and not granted:
-		if wishes <= 0:
-			g.hud.say("The genie: \"No wishes left! Let us pretend that never happened.\"", 4.0)
-			await g.get_tree().create_timer(2.0).timeout
-			if is_instance_valid(self) and g.boss_on:
-				g.hp = 0
-				g.fall_down()
-			return
-		var said: String = await g.hud.write("Wish %d of 3.  %s" % [4 - wishes, B.clues[phase]], "Genie, ...")
-		if not is_instance_valid(self) or not alive():
-			return
-		var low := said.to_lower()
-		var ok := false
-		for w in Lore.WISH[phase]:
-			if w in low:
-				ok = true
-		wishes -= 1
-		if ok:
-			granted = true
-			Game.play("win")
-			g.hud.say(["The genie: \"Real sorcerers cast real shadows. There!\"", "The genie: \"Hot sand, meet cold magic. Glass!\"", "The genie: \"One gemstone, one tenant. In you go!\""][phase], 4.0)
-			for c in copies:
-				g.burst(c.n.position + Vector3(0, 1.5, 0), 20, Color(1.8, 1.4, 0.8), 5)
-				c.n.queue_free()
-			copies.clear()
-			crack(30.0)
-		else:
-			var joke: String = "Hmm. I do not think that helps here. Think about what he is made of!" if phase == 1 else "Granted! ...It did nothing. Look closer at what he is doing."
-			for k in Lore.GENIE:
-				if (k != "" and k in low) or (k == "" and low.strip_edges() == ""):
-					joke = Lore.GENIE[k]
-			Game.play("hurt", 1.4)
-			await g.speak("The genie", joke)
 
 # ------------------------------------------------------------ the end
 

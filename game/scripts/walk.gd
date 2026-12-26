@@ -8,12 +8,12 @@ const SEA := -1.9
 const NAMES := [[-6, "Hotel Tide"], [10.3, "The Balcony"], [18, "Garden Path"], [34.6, "The Blue Shell Cafe"], [47.6, "Lantern Street"], [72, "Coral Beach"], [91, "The Long Bridge"], [122, "The Old Lighthouse"]]
 # time: sky top, horizon, sun colour, sun power, ambient, ambient power, fog, cloud light, cloud shade
 const DAY := [
-	[0.00, "2a62ab", "a9cbe0", "fff1dc", 1.30, "a4bcdc", 0.62, "b4cbd8", "ffffff", "93a9c4"],
-	[0.30, "3a69a8", "ecd2ac", "ffd49a", 1.28, "aeb4cc", 0.60, "e2cdae", "fff1d8", "9d9fb4"],
-	[0.52, "4a4fa6", "ff9a63", "ff9e5e", 1.05, "a58ccb", 0.56, "f7a27e", "ffc79a", "8b6bb0"],
-	[0.68, "27306f", "c46a8f", "b98ad6", 0.46, "6a6fc0", 0.55, "7a5c9a", "b98bb8", "4d4a86"],
-	[0.84, "0d1a4a", "2b4a97", "8fb0ff", 0.50, "4c62b8", 0.52, "27407f", "6f8fd0", "24346e"],
-	[1.00, "070f33", "1f3f8c", "9cc0ff", 0.62, "4a66c2", 0.52, "1d3878", "6a92dc", "1c2c62"]]
+	[0.00, "1668cf", "9fdcf8", "fff6e2", 0.70, "b8d4ff", 0.54, "bfe2f4", "ffffff", "9cc3ea"],
+	[0.30, "2c70c8", "ffe2b0", "ffe4ae", 0.74, "c0ccf0", 0.58, "f2dcb8", "fffaea", "c0b4cc"],
+	[0.52, "4a4fb0", "ff9e62", "ffa862", 0.74, "b096dc", 0.58, "f7a27e", "ffd0a0", "9a70bc"],
+	[0.68, "27307a", "c46a8f", "b98ad6", 0.40, "7a7ed0", 0.58, "7a5c9a", "c093c0", "57509a"],
+	[0.84, "0d1c56", "2f56a8", "9cbcff", 0.46, "5f7ad8", 0.60, "2f4c90", "7fa4e4", "2c4288"],
+	[1.00, "071242", "2a5cae", "b0d0ff", 0.60, "6286e8", 0.62, "24488c", "86b0ee", "24407e"]]
 const SHOTS := [[-6, 8.6, 1.75, 1.45], [9, 8.8, 1.75, 1.45], [14, 12.2, 2.7, 1.9], [24, 12.6, 2.6, 2.1], [40, 12.4, 2.5, 2.2], [60, 13.2, 2.6, 2.4], [74, 13.4, 3.0, 1.9], [96, 13.8, 2.9, 1.7], [116, 15.0, 3.0, 2.4], [124, 20.0, 3.4, 4.2], [131, 25.0, 3.6, 6.2], [140, 25.0, 3.6, 6.2]]
 const QUESTS := {
 	"cook": {"npc": "npc_cook", "who": "Lila", "gift": "shell", "item": "lemons", "spots": [20.8, 25.6, 32.6], "ask": "My lemons rolled off down the garden path! Bring me 3 and I'll give you something special.", "wait": "Three lemons, back along the garden path. I can't bake without them!", "done": "You're a star! Take this seashell. The old sailors say it sings at midnight.", "after": "Watch the sea tonight. It has been restless."},
@@ -76,7 +76,7 @@ vec3 lampglow(vec3 w, vec3 n){
 	for(int i=0;i<14;i++){
 		vec4 p = texelFetch(lamps, ivec2(i,0), 0); vec4 c = texelFetch(lamps, ivec2(i,1), 0);
 		if(c.a < .01) break;
-		vec3 d = p.xyz - w; float l = length(d); float f = clamp(1. - l/p.w, 0., 1.); f *= f;
+		vec3 d = p.xyz - w; float l = dot(d,d); if(l > p.w*p.w) continue; l = sqrt(l); float f = clamp(1. - l/p.w, 0., 1.); f *= f;
 		float nl = clamp(dot(n, d/max(l,.001))*.6+.45, 0., 1.);
 		s += c.rgb * c.a * f * (.35+.65*nl);
 	}
@@ -85,7 +85,7 @@ vec3 lampglow(vec3 w, vec3 n){
 "
 const LIGHT := "
 void light(){
-	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.) * ATTENUATION * LIGHT_COLOR * .3183;
+	DIFFUSE_LIGHT += smoothstep(-.12, .75, dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR * .3183;
 }
 "
 
@@ -153,12 +153,12 @@ func make_light() -> void:
 	env.fog_density = 0.0032
 	env.fog_sky_affect = 0
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.42
+	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_white = 2.2
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.04
@@ -188,7 +188,7 @@ void sky(){
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 42
 	sun.shadow_blur = 0.7
 	sun.shadow_bias = 0.04
@@ -197,9 +197,9 @@ void sky(){
 uniform sampler2D tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D ao : repeat_disable, filter_linear_mipmap; uniform vec3 tint : source_color = vec3(1.); uniform float useao = 0.; uniform float wet = 0.; uniform float lit = 0.; uniform float low = 0.; uniform float bumpy = .016; varying vec3 w;
 void vertex(){ VERTEX.y = mix(VERTEX.y, -1.9+(VERTEX.y+1.9)*.24, low); w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
 void fragment(){
-	vec3 a = texture(tex, UV).rgb * tint; float o = mix(1., texture(ao, UV2).r, useao); a *= mix(vec3(.50,.52,.68), vec3(1.), smoothstep(.12,.95,o));
+	vec3 a = texture(tex, UV).rgb * tint; float o = mix(1., texture(ao, UV2).r, useao); a *= mix(vec3(.46,.44,.60), vec3(1.), smoothstep(.28,.92,o)); a = mix(vec3(.085,.040,.028), a, smoothstep(.07,.26,o));
 	vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; AO = (.62+.38*(nw.y*.5+.5))*mix(.6,1.,o); ALBEDO = a; ROUGHNESS = 1.;
-	float lumi = dot(a, vec3(.3,.5,.2)); float near = 1.-smoothstep(9., 34., -VERTEX.z); if(near > 0.){ vec3 px = dFdx(VERTEX), py = dFdy(VERTEX); float hx = dFdx(lumi), hy = dFdy(lumi); vec3 r1 = cross(py, NORMAL), r2 = cross(NORMAL, px); float det = dot(px, r1); vec3 gg = sign(det)*(hx*r1 + hy*r2); NORMAL = normalize(abs(det)*NORMAL - clamp(bumpy,0.,.1)*near*gg); }
+	
 	vec3 L = lampglow(w, nw); EMISSION = a*L + a*lit;
 	if(wet>0. && nw.y>.7){ vec3 r = lampglow(w+vec3(0.,.0,-1.1), vec3(0.,1.,0.)); EMISSION += r*wet*.16*smoothstep(.45,.75,fract(sin(dot(floor(w.xz*3.),vec2(12.9,78.2)))*43758.5)*.4+a.r*.8); }
 }" + LIGHT)
@@ -213,7 +213,7 @@ func make_shaders_only() -> void:
 	people_shader = shader("shader_type spatial;\nrender_mode specular_disabled, cull_disabled;\n" + COMMON + "
 uniform float aura = 0.; varying vec3 w;
 void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
-void fragment(){ vec3 a = pow(COLOR.rgb, vec3(1.45)); ALBEDO = a; ROUGHNESS=1.; vec3 nw=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.72,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.4; EMISSION = a*lampglow(w,nw)*1.05 + rim*(mix(vec3(.10,.10,.08),vec3(.16,.30,.62),night) + aura*vec3(.2,.9,1.3))*smoothstep(-.4,.7,nw.y+.3) + a*(.06+.22*night); }" + Hero3.SKIN_LIGHT)
+void fragment(){ vec3 a = COLOR.rgb; ALBEDO = a; ROUGHNESS=1.; vec3 nw=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.72,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.4; EMISSION = a*lampglow(w,nw)*1.05 + rim*(mix(vec3(.10,.10,.08),vec3(.16,.30,.62),night) + aura*vec3(.2,.9,1.3))*smoothstep(-.4,.7,nw.y+.3) + a*(.06+.22*night); }" + Hero3.SKIN_LIGHT)
 	outline = ShaderMaterial.new()
 	outline.shader = shader("shader_type spatial;\nrender_mode unshaded, cull_front, shadows_disabled;\nvoid vertex(){ VERTEX += NORMAL*.0052; }\nvoid fragment(){ ALBEDO = COLOR.rgb*.16+vec3(.012,.01,.03); }")
 
@@ -665,7 +665,7 @@ func paint_time() -> void:
 	sky.set_shader_parameter("moony", lerpf(-0.14, 0.235, smoothstep(0.64, 0.98, tod)))
 	sun.light_color = c.call(3)
 	RenderingServer.global_shader_parameter_set("night_g", night)
-	sun.light_energy = 1.5 * lerpf(a[4], b[4], k) * lerpf(0.66, 1.0, smoothstep(0.55, 0.75, tod))
+	sun.light_energy = lerpf(a[4], b[4], k) * lerpf(0.66, 1.0, smoothstep(0.55, 0.75, tod))
 	sun.rotation_degrees = Vector3(lerpf(-46, -19, smoothstep(0.05, 0.6, tod)) if tod < 0.68 else lerpf(-19, -44, smoothstep(0.68, 0.95, tod)), lerpf(38, 52, smoothstep(0, 0.6, tod)) if tod < 0.68 else lerpf(52, -30, smoothstep(0.68, 0.9, tod)), 0)
 	env.ambient_light_color = c.call(5)
 	env.ambient_light_energy = lerpf(a[6], b[6], k)

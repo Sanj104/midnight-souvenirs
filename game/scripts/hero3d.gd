@@ -35,7 +35,7 @@ static var known := {}
 const JOINTS := ["hip", "torso", "head", "uarmF", "farmF", "uarmB", "farmB", "thighF", "shinF", "footF", "thighB", "shinB", "footB"]
 const LAMPS := "
 global uniform float night_g; global uniform sampler2D lamps_g : filter_nearest, repeat_disable;
-vec3 lampglow(vec3 w, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<14;i++){ vec4 p = texelFetch(lamps_g, ivec2(i,0), 0); vec4 c = texelFetch(lamps_g, ivec2(i,1), 0); if(c.a < .01) break; vec3 d = p.xyz - w; float l = length(d); float f = clamp(1. - l/p.w, 0., 1.); f *= f; s += c.rgb*c.a*f*(.3+.7*clamp(dot(n, d/max(l,.001))*.7+.3, 0., 1.)); } return s; }
+vec3 lampglow(vec3 w, vec3 n){ vec3 s = vec3(0.); for(int i=0;i<14;i++){ vec4 p = texelFetch(lamps_g, ivec2(i,0), 0); vec4 c = texelFetch(lamps_g, ivec2(i,1), 0); if(c.a < .01) break; vec3 d = p.xyz - w; float l = dot(d,d); if(l > p.w*p.w) continue; l = sqrt(l); float f = clamp(1. - l/p.w, 0., 1.); f *= f; s += c.rgb*c.a*f*(.3+.7*clamp(dot(n, d/max(l,.001))*.7+.3, 0., 1.)); } return s; }
 "
 const SKIN_LIGHT := "
 void light(){ float nl = dot(NORMAL, LIGHT); float k = smoothstep(-.02,.10,nl)*mix(ATTENUATION,1.,.10); vec3 shade = mix(vec3(.50,.44,.58), vec3(.98), k); DIFFUSE_LIGHT += shade*mix(max(ATTENUATION,.35),1.,.2)*LIGHT_COLOR*.3183*.92; }"
@@ -80,7 +80,7 @@ void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1
 void fragment(){ vec4 t = texture(tex, UV); vec3 a = mix(t.rgb*1.05, t.rgb*c*2.6, t.a); ALBEDO = a; ROUGHNESS = .12; SPECULAR = .5; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; EMISSION = a*lampglow(w,nw)*.8 + a*.10; vec3 r = reflect(-VIEW, NORMAL); EMISSION += vec3(.75)*smoothstep(.93,.96,dot(normalize(r), normalize(vec3(-.35,.62,.7)))); }")
 		hair_shader = code("shader_type spatial;\nrender_mode cull_disabled;\n" + LAMPS + "
 varying vec3 w; varying vec3 c;
-void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.55)); }
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; c = pow(COLOR.rgb, vec3(1.0)); }
 void fragment(){ if(!FRONT_FACING) NORMAL = -NORMAL; ALBEDO = c; ROUGHNESS = 1.; SPECULAR = 0.; vec3 nw = (INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz; float rim = smoothstep(.62,.74,1.-clamp(dot(NORMAL,VIEW),0.,1.))*.3; EMISSION = c*lampglow(w,nw) + (c+.03)*rim*mix(vec3(.25),vec3(.25,.40,.70),night_g)*smoothstep(-.2,.7,nw.y) + c*.12*night_g; }" + SKIN_LIGHT)
 		extra_shader = hair_shader
 		if not line_mat:

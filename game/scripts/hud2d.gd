@@ -40,6 +40,10 @@ var look_id := -1
 var big_map := false
 var tapped := {}
 var powers := []
+var locked := [false, false, false]
+var relic := {}               # the lost power in use: name, colour, picture
+var relic_cool := 0.0
+var wishes := -1              # wishes left in the lamp, -1 when there is no lamp
 var boss_name := ""
 var weapon := ""
 var asking := false
@@ -179,9 +183,16 @@ func bar(r: Rect2, v: float, slow: float, c: Color, a: float, flip := false) -> 
 
 func slot(i: int) -> Vector2:
 	var s := paint.size
-	return Vector2(s.x - 300 + i * 100, s.y - 235) if touch else Vector2(s.x / 2 - 100 + i * 100, s.y - 66)
+	return Vector2(s.x - 330 + i * 100, s.y - 235 - (90 if i == 3 else 0)) - Vector2(100 if i == 3 else 0, 0) if touch else Vector2(s.x / 2 - 100 + i * 100, s.y - 66)
 
 func pads() -> Dictionary:
+	var s := paint.size
+	var d := pads_()
+	if wishes >= 0:
+		d["genie"] = [lamp_spot(), 36, ""]
+	return d
+
+func pads_() -> Dictionary:
 	var s := paint.size
 	var d := {"jump": [Vector2(s.x - 70, s.y - 150), 44, "Jump"], "hit": [Vector2(s.x - 165, s.y - 90), 54, "Strike"], "roll": [Vector2(s.x - 280, s.y - 62), 40, "Roll"], "block": [Vector2(s.x - 62, s.y - 52), 38, "Block"], "use": [Vector2(s.x - 280, s.y - 148), 36, "Use"]}
 	d["map"] = [Vector2(s.x - 110, 210), 26, "Map"]
@@ -193,6 +204,10 @@ func pads() -> Dictionary:
 	if show_play > 0.5:
 		d["snack"] = [Vector2(s.x - 380, s.y - 140), 30, "Snack"]
 		d["swap"] = [Vector2(s.x - 380, s.y - 60), 30, "Swap"]
+		if not relic.is_empty():
+			d["relic"] = [slot(3), 44, ""]
+			if relic.many:
+				d["relic2"] = [Vector2(s.x - 470, s.y - 60), 28, "Power"]
 	if show_play < 0.5:
 		var e := {"jump": [Vector2(s.x - 80, s.y - 100), 54, "Jump"], "use": [Vector2(s.x - 205, s.y - 80), 50, "Use"], "roll": [Vector2(s.x - 100, s.y - 215), 36, "Roll"], "map": d["map"], "esc": d["esc"], "diary": d["diary"], "help": d["help"]}
 		if can_ride:
@@ -214,6 +229,7 @@ func on_draw() -> void:
 		bar(Rect2(36, 88, 230, 9), energy, energy, Color("35b9e6"), a)
 		for i in 3:
 			ability(i, a)
+		relic_dial(a)
 	if show_boss > 0.01:
 		var w := minf(560, s.x * 0.42)
 		var nm := boss_name
@@ -268,6 +284,7 @@ func on_draw() -> void:
 		if not big_map and not asking:
 			todo_card(s)
 	purse(s)
+	lamp_dial(s)
 	if touch and bars < 0.1 and not asking:
 		var o := stick_from if stick_id >= 0 else Vector2(130, s.y - 125)
 		paint.draw_circle(o, 74, Color(0.04, 0.06, 0.12, 0.4), true, -1, true)
@@ -476,6 +493,128 @@ func choose(q: String, opts: Array, who := "") -> int:
 	shut(v)
 	return n
 
+## The to-do guide: every step is always listed on the left, and one step at a time is explained on the right.
+func steps(head: String, rows: Array, last := "Let's go!") -> void:
+	var W := minf(1130.0, paint.size.x - 70)
+	var lw := 372.0
+	var rw := W - lw - 24
+	var v := sheet("", W)
+	v.add_child(note(head, cinzel, 34, Color("b8472f"), W, true))
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 24)
+	v.add_child(two)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = lw
+	left.add_theme_constant_override("separation", 8)
+	two.add_child(left)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(rw, 372)
+	var cs := paper(20, Color("fffaf0"), Color("e0b45c"))
+	cs.set_border_width_all(3)
+	cs.shadow_size = 0
+	card.add_theme_stylebox_override("panel", cs)
+	two.add_child(card)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 18)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(bar)
+	var back := gold_button("Back", cinzel, 21, HUES[0])
+	var next := gold_button("Next", cinzel, 21, HUES[2])
+	var skip := gold_button("Close", cinzel, 21, HUES[1])
+	for b in [back, next, skip]:
+		b.custom_minimum_size.x = 190
+		bar.add_child(b)
+	back.pressed.connect(func(): Game.play("click"); chosen.emit(2))
+	next.pressed.connect(func(): Game.play("click"); chosen.emit(1))
+	skip.pressed.connect(func(): Game.play("click"); chosen.emit(0))
+	var tabs := []
+	var at := 0
+	while at < rows.size() - 1 and rows[at].done:
+		at += 1
+	for i in rows.size():
+		var b := Button.new()
+		b.text = rows[i].head
+		b.clip_text = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(lw, minf(68.0, 364.0 / rows.size() - 8))
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.add_theme_font_override("font", cinzel)
+		b.add_theme_font_size_override("font_size", 19)
+		b.pressed.connect(func(): Game.play("click"); chosen.emit(100 + i))
+		b.draw.connect(func():
+			var c := Vector2(33, b.size.y * 0.5)
+			var on: bool = rows[i].done
+			b.draw_circle(c, 19, Color("2f9a56") if on else Color("c4692f"), true, -1, true)
+			if on:
+				b.draw_polyline(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(-2, 7), c + Vector2(9, -7)]), Color.WHITE, 4, true)
+			else:
+				b.draw_string(cinzel, c + Vector2(-19, 8), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 38, 22, Color.WHITE))
+		left.add_child(b)
+		tabs.append(b)
+	next.grab_focus.call_deferred()
+	while true:
+		for i in rows.size():
+			var on := i == at
+			for k in ["normal", "hover", "pressed"]:
+				var x := StyleBoxFlat.new()
+				x.bg_color = Color("ffd98a") if on else (Color("dff0dc") if rows[i].done else Color("e3f3f7"))
+				if k == "hover" and not on:
+					x.bg_color = x.bg_color.lightened(0.4)
+				x.border_color = Color("c4692f") if on else Color("8fbccb")
+				x.set_border_width_all(3 if on else 2)
+				x.set_corner_radius_all(14)
+				x.content_margin_left = 64
+				x.content_margin_right = 8
+				tabs[i].add_theme_stylebox_override(k, x)
+			for k in ["font_color", "font_hover_color", "font_pressed_color"]:
+				tabs[i].add_theme_color_override(k, Color("5a2a14"))
+		for c in card.get_children():
+			c.queue_free()
+		var q: Dictionary = rows[at]
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		card.add_child(box)
+		var g := HBoxContainer.new()
+		g.alignment = BoxContainer.ALIGNMENT_CENTER
+		g.add_theme_constant_override("separation", 16)
+		box.add_child(g)
+		for p in q.pics:
+			var pt := TextureRect.new()
+			pt.texture = p[0]
+			pt.custom_minimum_size = Vector2(92, 92)
+			pt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			g.add_child(pt)
+			if p[1]:
+				pt.draw.connect(func():
+					var c := Vector2(pt.size.x - 14, pt.size.y - 14)
+					pt.draw_circle(c, 14, Color("2f9a56"), true, -1, true)
+					pt.draw_polyline(PackedVector2Array([c + Vector2(-7, 0), c + Vector2(-2, 5), c + Vector2(7, -6)]), Color.WHITE, 3, true))
+		box.add_child(note("Step %d of %d" % [at + 1, rows.size()] + ("  -  done!" if q.done else ""), spectral, 19, Color("2f7d46") if q.done else Color("8a6a4a"), rw - 50, true))
+		box.add_child(note(q.head, cinzel, 27, Color("7a3a20"), rw - 50, true))
+		for l in q.lines:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 10)
+			box.add_child(h)
+			var dot := note("\u2022", cinzel, 22, Color("c4692f"), 16)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			h.add_child(dot)
+			h.add_child(note(l, spectral, 22, INK, rw - 80))
+		back.disabled = at == 0
+		back.focus_mode = Control.FOCUS_NONE if at == 0 else Control.FOCUS_ALL
+		next.text = last if at == rows.size() - 1 else "Next"
+		var n: int = await chosen
+		if n >= 100:
+			at = n - 100
+		elif n == 2:
+			at = maxi(0, at - 1)
+		elif n == 1 and at < rows.size() - 1:
+			at += 1
+		else:
+			break
+	shut(v)
+
 ## The travel diary: what you were told, in words. No arrows, no distances.
 func diary(head: String, rows: Array, close := "Close the diary") -> void:
 	var v := sheet("", 860)
@@ -574,10 +713,53 @@ func write(q: String, hint_: String) -> String:
 	shut(v)
 	return s
 
+func lamp_spot() -> Vector2:
+	return Vector2(paint.size.x - 62, 262)
+
+func lamp_dial(s: Vector2) -> void:
+	if wishes < 0 or bars > 0.1 or big_map or asking:
+		return
+	var p := lamp_spot()
+	if wishes > 0:
+		for k in 4:
+			paint.draw_circle(p, 36 + k * 3, Color(0.7, 0.45, 1.0, 0.08 * (0.6 + 0.4 * sin(t * 2.4))), true, -1, true)
+	paint.draw_circle(p, 35, Color(0.12, 0.06, 0.24, 0.9), true, -1, true)
+	paint.draw_texture_rect(icon("i_lamp"), Rect2(p - Vector2(28, 30), Vector2(56, 56)), false, Color.WHITE if wishes > 0 else Color(0.4, 0.4, 0.5))
+	paint.draw_arc(p, 35, 0, TAU, 40, Color("d9a8ff") if wishes > 0 else Color("6a5a80"), 3, true)
+	for k in 3:
+		paint.draw_circle(p + Vector2((k - 1) * 16, 26), 5.5, Color("ffd86a") if k < wishes else Color(0.25, 0.2, 0.35), true, -1, true)
+	if not touch:
+		gem(p + Vector2(0, 42), 12, 1.0, Color("d9a8ff"))
+		paint.draw_string(cinzel, p + Vector2(-20, 48), "G", HORIZONTAL_ALIGNMENT_CENTER, 40, 15, Color(0.1, 0.05, 0.2))
+
+func relic_dial(a: float) -> void:
+	if relic.is_empty():
+		return
+	var p := slot(3) + Vector2(14 if not touch else 0, -4)
+	var col := Color(relic.color)
+	var ok := relic_cool <= 0
+	if ok:
+		for k in 5:
+			paint.draw_circle(p, 45 + k * 3, Color(col, a * 0.10 * (0.6 + 0.4 * sin(t * 3))), true, -1, true)
+	paint.draw_circle(p, 44, Color(0.03, 0.05, 0.11, 0.88 * a), true, -1, true)
+	if relic.tex:
+		paint.draw_texture_rect(relic.tex, Rect2(p - Vector2(38, 38), Vector2(76, 76)), false, Color(1, 1, 1, a) if ok else Color(0.45, 0.47, 0.55, a))
+	if relic_cool > 0.02:
+		var pts := PackedVector2Array([p])
+		for k in 25:
+			pts.append(p + Vector2.from_angle(-PI / 2 + TAU * relic_cool * k / 24.0) * 42)
+		paint.draw_colored_polygon(pts, Color(0, 0, 0.03, 0.6 * a))
+	paint.draw_arc(p, 44, 0, TAU, 48, Color(col if ok else col.darkened(0.5), a), 4, true)
+	if not touch:
+		gem(p + Vector2(0, 44), 14, a, col)
+		paint.draw_string(cinzel, p + Vector2(-20, 50), "R", HORIZONTAL_ALIGNMENT_CENTER, 40, 16, Color(0.05, 0.05, 0.1, a))
+
 func ability(i: int, a: float) -> void:
 	var p := slot(i)
 	var col: Color = Color(powers[i].color)
-	var ok: bool = cool[i] <= 0
+	var ok: bool = cool[i] <= 0 and not locked[i]
+	if locked[i]:
+		a *= 0.45
 	var pulse := 0.5 + 0.5 * sin(t * 3)
 	if ok:
 		for k in 4:
