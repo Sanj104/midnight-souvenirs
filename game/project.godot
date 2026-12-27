@@ -39,3 +39,7 @@ lamps_g={
 "type": "sampler2D",
 "value": ""
 }
+bones_g={
+"type": "sampler2D",
+"value": ""
+}

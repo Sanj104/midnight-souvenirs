@@ -583,6 +583,12 @@ func person_mat() -> ShaderMaterial:
 	if not Hero3.line_mat:
 		Hero3.line_mat = ShaderMaterial.new(); Hero3.line_mat.shader = Hero3.code(Hero3.LINE)
 	m.next_pass = Hero3.line_mat
+	if Hero3.own_bend:      # monsters made of loose parts have no joints in their skin
+		if not Hero3.line_plain:
+			Hero3.line_plain = ShaderMaterial.new()
+			Hero3.line_plain.shader = Shader.new()
+			Hero3.line_plain.shader.code = Hero3.LINE
+		m.next_pass = Hero3.line_plain
 	return keep(m)
 
 func make_people() -> void:

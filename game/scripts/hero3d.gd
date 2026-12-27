@@ -45,6 +45,7 @@ static var eye_shader: Shader
 static var hair_shader: Shader
 static var extra_shader: Shader
 static var line_mat: ShaderMaterial
+static var line_plain: ShaderMaterial
 static var family := {}
 var human := false
 var skel: Skeleton3D
@@ -56,8 +57,101 @@ var L2 := 0.489
 
 static func code(s: String) -> Shader:
 	var q := Shader.new()
-	q.code = s
+	q.code = s.replace("void vertex(){", BEND) if own_bend else s
 	return q
+
+# ---- Phones: bodies are bent by our own shader. Some phone chips (PowerVR) crash in the engine's way of doing it.
+const ROWS := 128
+const BEND := "global uniform sampler2D bones_g : filter_nearest, repeat_disable; uniform float row = 0.;
+void joint_(inout vec4 x, inout vec4 y, inout vec4 z, float b, float q, int r){ int i = int(b*255.+.5)*3; x += texelFetch(bones_g, ivec2(i,r), 0)*q; y += texelFetch(bones_g, ivec2(i+1,r), 0)*q; z += texelFetch(bones_g, ivec2(i+2,r), 0)*q; }
+void vertex(){ { vec4 x_ = vec4(0.); vec4 y_ = vec4(0.); vec4 z_ = vec4(0.); int r_ = int(row+.5); vec4 b_ = CUSTOM0; vec3 q_ = CUSTOM1.xyz / max(dot(CUSTOM1.xyz, vec3(1.)), .01);
+joint_(x_,y_,z_,b_.x,q_.x,r_); joint_(x_,y_,z_,b_.y,q_.y,r_); joint_(x_,y_,z_,b_.z,q_.z,r_);
+vec4 v_ = vec4(VERTEX, 1.); vec3 n_ = NORMAL; VERTEX = vec3(dot(x_,v_), dot(y_,v_), dot(z_,v_)); NORMAL = normalize(vec3(dot(x_.xyz,n_), dot(y_.xyz,n_), dot(z_.xyz,n_))); } "
+static var own_bend := false
+static var bone_data := PackedFloat32Array()
+static var bone_tex: ImageTexture
+static var bone_free := []
+static var bone_new := false
+var row := -1
+var binds := []      # for every joint of the skin: the bone, and how it lay when the skin was made
+var glow_eye: ShaderMaterial
+
+static func start_bones(on: bool) -> void:
+	own_bend = on
+	bone_data.resize(ROWS * 39 * 4 if on else 4)
+	bone_free = range(1, ROWS)
+	bone_tex = ImageTexture.create_from_image(bone_image())
+	RenderingServer.global_shader_parameter_set("bones_g", bone_tex)
+	if on:
+		RenderingServer.frame_pre_draw.connect(func():
+			if bone_new:
+				bone_new = false
+				bone_tex.update(bone_image()))
+
+static func bone_image() -> Image:
+	return Image.create_from_data(39 if own_bend else 1, ROWS if own_bend else 1, false, Image.FORMAT_RGBAF, bone_data.to_byte_array())
+
+## (The three strongest joints of every point: the fourth number does not arrive on the web.)
+## The same body, with the joint numbers and weights stored where our own shader can read them.
+static func plain_mesh(src: Mesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var n: int = a[Mesh.ARRAY_VERTEX].size()
+		var b := PackedByteArray()
+		var w := PackedByteArray()
+		b.resize(n * 4)
+		w.resize(n * 4)
+		for i in n * 4:
+			b[i] = int(a[Mesh.ARRAY_BONES][i])
+			w[i] = roundi(a[Mesh.ARRAY_WEIGHTS][i] * 255.0)
+		a[Mesh.ARRAY_BONES] = null
+		a[Mesh.ARRAY_WEIGHTS] = null
+		a[Mesh.ARRAY_TANGENT] = null
+		a[Mesh.ARRAY_CUSTOM0] = b
+		a[Mesh.ARRAY_CUSTOM1] = w
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+		out.surface_set_material(s, src.surface_get_material(s))
+	return out
+
+func own_skin(K: Dictionary) -> void:
+	if not K.has("plain"):
+		K.plain = plain_mesh(skin_mesh.mesh)
+	var sk: Skin = skin_mesh.skin
+	for i in sk.get_bind_count():
+		var b := sk.get_bind_bone(i)
+		binds.append([b if b >= 0 else skel.find_bone(sk.get_bind_name(i)), sk.get_bind_pose(i)])
+	skin_mesh.skeleton = NodePath("")
+	skin_mesh.skin = null
+	skin_mesh.mesh = K.plain
+	row = bone_free.pop_back() if not bone_free.is_empty() else 0
+	var line := line_mat.duplicate()
+	line.set_shader_parameter("row", float(row))
+	mats = mats.map(func(m):
+		var c: ShaderMaterial = m.duplicate()
+		c.set_shader_parameter("row", float(row))
+		c.next_pass = line
+		return c)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and row > 0:
+		bone_free.append(row)
+
+func write_bones() -> void:
+	if row < 0:
+		return
+	var at := row * 39 * 4
+	for q in binds:
+		var x: Transform3D = skel.get_bone_global_pose(q[0]) * q[1]
+		for r in 3:
+			bone_data[at] = x.basis.x[r]
+			bone_data[at + 1] = x.basis.y[r]
+			bone_data[at + 2] = x.basis.z[r]
+			bone_data[at + 3] = x.origin[r]
+			at += 4
+	bone_new = true
+	if glow_eye:
+		glow_eye.set_shader_parameter("c", (get_meta("eye") as StandardMaterial3D).albedo_color)
 
 var villain := false
 static var old_look := false
@@ -111,6 +205,8 @@ func become(n: String) -> void:
 	add_child(rig)
 	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
 	skin_mesh = rig.find_children("*", "MeshInstance3D", true, false)[0]
+	if own_bend:
+		own_skin(K)
 	for i in skin_mesh.mesh.get_surface_count():
 		var nm: String = skin_mesh.mesh.surface_get_material(i).resource_name
 		skin_mesh.set_surface_override_material(i, mats[["body", "eye", "hair", "extra"].find(nm)])
@@ -120,6 +216,11 @@ func become(n: String) -> void:
 			em.cull_mode = BaseMaterial3D.CULL_DISABLED
 			em.albedo_color = Color(GLOW[n][0]) if GLOW.has(n) else Color.WHITE
 			skin_mesh.set_surface_override_material(i, em)
+			if own_bend:
+				glow_eye = ShaderMaterial.new()
+				glow_eye.shader = code("shader_type spatial; render_mode unshaded, cull_disabled; uniform vec4 c : source_color = vec4(1.); void vertex(){ } void fragment(){ ALBEDO = c.rgb; }")
+				glow_eye.set_shader_parameter("row", float(row))
+				skin_mesh.set_surface_override_material(i, glow_eye)
 			set_meta("eye", em)
 			villain = true
 	if villain:
@@ -175,6 +276,8 @@ func move_body(dt: float) -> void:
 		var d: Node3D = P[JOINTS[i]]
 		sk.set_bone_pose_position(i, d.position)
 		sk.set_bone_pose_rotation(i, d.quaternion)
+	if own_bend:
+		write_bones()
 	if cloth or villain:
 		mats[0].set_shader_parameter("aura", power if not villain else float(mat.get_shader_parameter("aura") if mat.get_shader_parameter("aura") != null else 0.0))
 

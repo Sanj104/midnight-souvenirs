@@ -22,6 +22,7 @@ func _ready() -> void:
 	if light > 0:
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	note("title")
+	load("res://scripts/hero3d.gd").start_bones(light > 0)
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
