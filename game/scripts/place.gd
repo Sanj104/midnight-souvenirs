@@ -3046,12 +3046,13 @@ func day_logic(use: bool, dt: float) -> void:
 			if use:
 				use = false
 				enter_room()
-		var x2 := Vector2(W0.secret.exit[0], W0.secret.exit[1])
-		if P.secret and x2.distance_to(Vector2(pos.x, pos.z)) < 3.0 and tip == "":
+		if P.secret and at_back_door() and tip == "":
 			tip = "%s to use the secret shortcut" % key
 			if use:
 				use = false
 				enter_room(true)
+		if tip == "":
+			tip = shut_door()
 		var bed := Vector2(W0.bed[0], W0.bed[1])
 		var sleepy := found_count() == 3 and bed.distance_to(Vector2(pos.x, pos.z)) < 5.0
 		if tip == "" and not sleepy and at_hall():
@@ -3314,6 +3315,25 @@ func at_hall() -> bool:
 
 func on_land(x2: float, z2: float) -> Vector3:
 	return Vector3(x2, top(Vector3(x2, hgt(x2, z2) + 1.5, z2)), z2)
+
+## The far end of the secret way: the spot where you come out, and the arch that stands beside it.
+func at_back_door(arch_only := false) -> bool:
+	var me := Vector2(pos.x, pos.z)
+	var x2 := Vector2(W0.secret.exit[0], W0.secret.exit[1])
+	if x2.distance_to(me) < 3.0 and not arch_only:
+		return true
+	for q in W0.place:
+		if q[0] == "portal" and Vector2(q[1], q[3]).distance_to(x2) < 9.0 and Vector2(q[1], q[3]).distance_to(me) < 3.6:
+			return true
+	return false
+
+## Doors that do not open yet say so, and say why.
+func shut_door() -> String:
+	if not P.secret and at_back_door(true):
+		return "This is only the back door. It opens from the inside. The way in is %s." % W0.secret.hint
+	if id == "maldives" and Vector2(pos.x - 210, pos.z + 186).length() < 3.6:
+		return "This door is sealed for ever. The other old temple, in the west, is still open."
+	return ""
 
 func enter_room(from_exit := false) -> void:
 	busy = true
@@ -4123,17 +4143,17 @@ func night_logic(use: bool, dt: float) -> void:
 		if use:
 			use = false
 			halls.enter()
-	elif room == "" and tip == "" and P.secret:
-		for e in [[W0.secret.enter, false], [W0.secret.exit, true]]:
-			if Vector2(e[0][0], e[0][1]).distance_to(Vector2(pos.x, pos.z)) < 3.0:
-				tip = "%s to use the secret way" % tapk
-				if use:
-					use = false
-					enter_room(e[1])
+	elif room == "" and tip == "" and P.secret and at_back_door():
+		tip = "%s to use the secret way" % tapk
+		if use:
+			use = false
+			enter_room(true)
 	elif room == "" and tip == "" and Vector2(W0.secret.enter[0], W0.secret.enter[1]).distance_to(Vector2(pos.x, pos.z)) < 3.2:
 		tip = "%s to step through" % tapk
 		if use:
 			enter_room()
+	if room == "" and tip == "" and not busy:
+		tip = shut_door()
 	hud.hint = tip
 
 func light_fire(b: Dictionary) -> void:
