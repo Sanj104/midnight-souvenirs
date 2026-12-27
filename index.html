@@ -18,19 +18,33 @@ const ask=new URLSearchParams(location.search).get("light");if(ask!==null&&/^[01
 if(LIGHT){const real=window.devicePixelRatio||1,most=LIGHT===2?854:1280;Object.defineProperty(window,"devicePixelRatio",{configurable:true,get(){return Math.max(.5,Math.min(real,most/Math.max(innerWidth,innerHeight)))}})}
 // If the phone takes the graphics away, say it kindly and carry on from the save instead of showing an error.
 let gone=false,busyTill=0;const say_=window.alert;
-window.STAGE="loading";let born=Date.now(),card="";
-const info=()=>[window.STAGE,Math.round((Date.now()-born)/1000)+" s","mode "+LIGHT,card,navigator.deviceMemory?navigator.deviceMemory+" GB":"",(UA.match(/Android [\d.]+|OS [\d_]+ like/)||[""])[0],(UA.match(/Chrome\/\d+|Version\/\d+/)||[""])[0],"af9fe73c5e".slice(0,4)+SETS[LIGHT?1:0][2].slice(0,4)].filter(Boolean).join(" | ");
+window.STAGE="loading";
+// Some phone chips crash on ordinary graphics programs. After such a crash the next start hands them over written in another way (0, 1, 0, 1 ...).
+let WAY=0;try{WAY=+localStorage.getItem("souvenirs-way")||0}catch(e){}const askw=new URLSearchParams(location.search).get("way");if(askw!==null)WAY=+askw||0;
+// Way 1: every result of a program is worked out in a spare variable and handed over once, whole, at the very end.
+function onceOnly(s){const at=s.lastIndexOf("void main()");if(at<0||/\breturn\s*;/.test(s.slice(at)))return s.replace(/^(\s*(?:(?:flat|smooth)\s+)?out\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+)(\w+);/gm,"$1$2_out_;\n#define $2 $2_out_");const end=s.lastIndexOf("}");let head=s.slice(0,end),tail="",names=[];
+ const lines=head.split("\n").map(l=>{const q=/^\s*(?:layout\(location = \d+\)\s*)?(?:(?:flat|smooth)\s+)?out\s+((?:(?:highp|mediump|lowp)\s+)?\w+)\s+(\w+);/.exec(l);if(!q)return l;names.push(q[2]);return l.replace(q[0],q[0].replace(q[2]+";",q[2]+"@;"))+"\n"+q[1]+" "+q[2]+";\n#define HAS_"+q[2]});
+ head=lines.join("\n");for(const n of new Set(names)){tail+="#ifdef HAS_"+n+"\n"+n+"@ = "+n+";\n#endif\n"}
+ head=head.replace(/^\s*invariant gl_Position;/m,"");if(/gl_Position/.test(head)){head=head.replace(/gl_Position/g,"place_");const k=head.lastIndexOf("void main()");head=head.slice(0,k)+"vec4 place_;\n"+head.slice(k);tail+="gl_Position = place_;\n"}
+ return(head+"\n"+tail+s.slice(end)).replace(/@/g,"_out_")}
+if(HAND&&window.WebGL2RenderingContext){const P=WebGL2RenderingContext.prototype,ss=P.shaderSource,tf=P.transformFeedbackVaryings;let salt=0;
+ P.shaderSource=function(h,s){if(/#define USE_SKELETON|TRANSFORM_FEEDBACK|#define FINAL_PASS/.test(s))s=s+"\n// "+Math.random()+(++salt);else if(WAY===1&&!/_out_/.test(s)){const v=this.getShaderParameter(h,35663)===35633;s=onceOnly(s);s=v?s:s.replace(/^(\s*(?:(?:flat|smooth)\s+)?in\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+)(\w+);/gm,"$1$2_out_;\n#define $2 $2_out_")}
+  return ss.call(this,h,s)};
+ const lk=P.linkProgram;P.linkProgram=function(p){window.NP=(window.NP||0)+1;try{const v=(this.getAttachedShaders(p)||[]).find(x=>this.getShaderParameter(x,35663)===35633);window.LP=v?(this.getShaderSource(v).slice(0,1500).match(/#define [A-Z_0-9]+$/gm)||[]).map(x=>x.slice(8).split('_').map(w=>w.slice(0,3)).join('')).slice(0,14).join(' '):''}catch(e){}lk.call(this,p)};
+ P.transformFeedbackVaryings=function(){window.TFB=(window.TFB||0)+1;return tf.apply(this,arguments)}}
+let born=Date.now(),card="";
+const info=()=>[window.STAGE,Math.round((Date.now()-born)/1000)+" s","mode "+LIGHT+"."+WAY+(window.TFB?" t"+window.TFB:"")+(window.NP?" p"+window.NP:""),card,navigator.deviceMemory?navigator.deviceMemory+" GB":"",(UA.match(/Android [\d.]+|OS [\d_]+ like/)||[""])[0],(UA.match(/Chrome\/\d+|Version\/\d+/)||[""])[0],"af9fe73c5e".slice(0,4)+SETS[LIGHT?1:0][2].slice(0,4)].filter(Boolean).join(" | ")+(window.LP?" | "+window.LP:"");
 // After two graphics crashes Chrome refuses 3D for this site for two minutes. Try again quietly until it is allowed.
 const free3d=()=>{const g=document.createElement("canvas").getContext("webgl2");if(!g)return false;const l=g.getExtension("WEBGL_lose_context");l&&l.loseContext();return true};
 function rest(say,then){const t0=Date.now();const go=()=>{if((Date.now()-t0)>6000&&free3d()){then();return}const s=Math.max(0,125-Math.round((Date.now()-t0)/1000));say(s?"The graphics are resting. The game goes on in "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+". Please keep this page open.":"Still resting. Please close Chrome completely and open this page again.");setTimeout(go,s%5?1000:1100)};go()}
 function lost(){if(gone)return;gone=true;playing=false;mark(0);const away=document.hidden;
- if(!away)try{localStorage.setItem("souvenirs-light",Math.min(2,LIGHT+1))}catch(e){}
+ if(!away)try{localStorage.setItem("souvenirs-light",Math.min(2,LIGHT+1));localStorage.setItem("souvenirs-way",HAND?1-WAY:0)}catch(e){}
  const d=document.createElement("div");d.id="l";d.innerHTML="<h1>MIDNIGHT SOUVENIRS</h1><p>"+(away?"Your device put the game to sleep.":"This device needs a lighter picture.")+"<br>Your journey is saved.</p><button>Continue</button><small style='opacity:.6;font-size:13px;padding:0 20px;text-align:center'></small>";document.body.append(d);
  d.querySelector("small").textContent=info();const b=d.querySelector("button"),p=d.querySelector("p");
  b.onclick=()=>{b.disabled=true;b.style.display="none";if(free3d())location.reload();else rest(t=>p.textContent=t,()=>location.reload())}}
 window.alert=t=>/context lost/i.test(t)?lost():say_.call(window,t);
 addEventListener("webglcontextlost",e=>{if(e.target&&e.target.id==="canvas")lost()},true);
-const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 241006292, "9c7fad196a"], [["phone.part00", "phone.part01", "phone.part02"], 111951252, "25b4ff2fe5"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
+const SETS=[[["game.part00", "game.part01", "game.part02", "game.part03", "game.part04", "game.part05", "game.part06", "game.part07", "game.part08"], 241010564, "019158b309"], [["phone.part00", "phone.part01", "phone.part02"], 111955524, "02343ca4ce"]],PARTS=SETS[LIGHT?1:0][0],TOTAL=SETS[LIGHT?1:0][1],V=SETS[LIGHT?1:0][2],WV="af9fe73c5e",f=document.getElementById("f"),m=document.getElementById("m"),s=document.getElementById("s");
 const CFG={args:[],canvasResizePolicy:2,executable:"index",experimentalVK:true,focusCanvas:true,gdextensionLibs:[],ensureCrossOriginIsolationHeaders:false,fileSizes:{}};
 let loaded=0,box=null;
 // The page remembers whether clipping is on, so the game never waits for the graphics card to answer.
