@@ -2863,6 +2863,19 @@ func thing(mesh_name: String, p: Vector3, s := 1.6) -> MeshInstance3D:
 	add_child(m)
 	return m
 
+## A torn piece of paper instead of the stone tablet.
+func paper(m: MeshInstance3D) -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(0.62, 0.62)
+	m.mesh = q
+	var pm := StandardMaterial3D.new()
+	pm.albedo_texture = load("res://art2d/mapbit.png")
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	pm.alpha_scissor_threshold = 0.5
+	m.material_override = pm
+
 var shine_shader: Shader
 var ring_shader: Shader
 ## Rays of light, a glowing ring and rising sparks, so nobody mistakes a treasure for scenery.
@@ -3965,7 +3978,9 @@ func set_trials() -> void:
 					var p := Vector3(s[0], top(Vector3(s[0], hgt(s[0], s[1]) + 2, s[1])), s[1])
 					var m := thing("i_mapbit", p + Vector3(0, 1.1, 0), 2.0)
 					m.visible = false
-					shine(m, Color("ffe08a"), 0.9)
+					if id in ["maldives", "brazil"]:
+						paper(m)
+					shine(m, Color("ffe08a"), 0.9 if not id in ["maldives", "brazil"] else 0.7)
 					q.bits.append({"p": p, "n": m, "lit": q.done})
 			"order":
 				q.seq = []
@@ -4118,6 +4133,8 @@ func night_logic(use: bool, dt: float) -> void:
 						burst(b.n.position, 24, Color(2, 1.8, 0.8), 4)
 						hud.say("Piece %d of %d" % [q.got, q.bits.size()] + ("     Bring them together at %s" % q.name if q.got >= q.bits.size() else ""), 3.4)
 						ambush(b.p, 3)
+				if q.got < q.bits.size() and d < 3.4 and tip == "":
+					tip = "This table waits for %d pieces. You have %d. They shine in the dark, far apart." % [q.bits.size(), q.got]
 				if q.got >= q.bits.size() and d < 3.4:
 					tip = "%s to put the pieces together" % tapk
 					if use:
