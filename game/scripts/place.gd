@@ -1453,6 +1453,8 @@ func set_quality() -> void:
 	vp.scaling_3d_scale = [1.0, 0.88, 0.76, 0.64, 0.5][level]
 	if Game.light == 1 and level == 3:      # the page already draws fewer dots on a phone
 		vp.scaling_3d_scale = 0.8
+	if Game.light == 2:      # the page draws very few dots already: straight to the screen, no second picture
+		vp.scaling_3d_scale = 1.0
 	vp.msaa_3d = Viewport.MSAA_2X if level < 2 else Viewport.MSAA_DISABLED
 	if solid_mat:
 		solid_mat.set_shader_parameter("wet", float(id in ["japan", "london", "florence"]) if level == 0 else 0.0)

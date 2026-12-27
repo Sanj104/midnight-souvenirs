@@ -68,7 +68,10 @@ func rise() -> void:
 	glow_.omni_range = 9.0 + tall * 1.6
 	glow_.omni_attenuation = 0.8
 	glow_.position = Vector3(0, tall * 0.8, 0) if body else Vector3(6, 7, 0)
-	add_child(glow_)
+	if Game.light == 0:
+		add_child(glow_)
+	else:
+		glow_.free()
 
 func begin() -> void:
 	act = "wait"

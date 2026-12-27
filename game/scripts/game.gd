@@ -19,6 +19,9 @@ func _ready() -> void:
 			testing = true
 		elif a == "collect":
 			add_child.call_deferred(load("res://scripts/tour.gd").new())
+	if light > 0:
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	note("title")
 	RenderingServer.global_shader_parameter_set("lamps_g", ImageTexture.create_from_image(Image.create(14, 2, false, Image.FORMAT_RGBAF)))
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
@@ -171,7 +174,13 @@ func tidy(v):
 		return o
 	return v
 
+## Tells the web page where the player is, so that a crash can be traced.
+func note(what: String) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.STAGE='%s'" % what)
+
 func go(scene: String) -> void:
+	note("opening " + (String(data.place) if scene == "place" else scene))
 	await fade_to(1.0)
 	music.volume_db = -6
 	if scene == "place":
@@ -187,3 +196,4 @@ func go(scene: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	fade_to(0.0, 0.8)
+	note("in " + (String(data.place) if scene == "place" else scene))

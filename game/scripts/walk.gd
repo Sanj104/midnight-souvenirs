@@ -152,14 +152,14 @@ func make_light() -> void:
 	env.fog_enabled = true
 	env.fog_density = 0.0032
 	env.fog_sky_affect = 0
-	env.glow_enabled = true
+	env.glow_enabled = Game.light == 0      # phones: no extra picture passes
 	env.glow_intensity = 0.42
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_white = 2.2
 	env.tonemap_exposure = 1.0
-	env.adjustment_enabled = true
+	env.adjustment_enabled = Game.light < 2
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.04
 	sky = ShaderMaterial.new()

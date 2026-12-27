@@ -60,7 +60,7 @@ func setup(n: String, m: ShaderMaterial, _wear := false) -> void:
 				for s in [-1.0, 1.0]:
 					var w := piece("wing%d" % int(s), found.wing, body, Vector3(0, 4, 5 * s) * 0.0085)
 					w.scale.z = s
-			if info.glow != "":
+			if info.glow != "" and Game.light == 0:
 				var o := OmniLight3D.new()
 				o.light_color = Color(info.glow)
 				o.light_energy = 1.6

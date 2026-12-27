@@ -28,7 +28,7 @@ func _ready() -> void:
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X if Game.light == 0 else (Viewport.MSAA_2X if Game.light == 1 else Viewport.MSAA_DISABLED)
+	vp.msaa_3d = Viewport.MSAA_4X if Game.light == 0 else Viewport.MSAA_DISABLED
 	vc.add_child(vp)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
